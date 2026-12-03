@@ -94,6 +94,9 @@ sudo make install-rcd      # + rc.d script (OpenBSD)
 make oui-update            # re-download oui.txt (then make install)
 ```
 
+`make install-systemd` replaces whatever is at the unit's path, a link to
+`/dev/null` masking the unit included, so it also unmasks it.
+
 Installs to `/usr/local/sbin` by default, with the manual page under
 `PREFIX/share/man` (`PREFIX/man` on OpenBSD and NetBSD, where `man` looks
 for it). Override with `PREFIX`, `BINDIR` or `MANDIR`. The database
@@ -155,7 +158,7 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 | `-f dbfile` | Database file (default: `/var/neighbot/neighbot.csv`) |
 | `-i iface` | Monitor only this interface (default: all Ethernet interfaces) |
 | `-m mailto` | Email recipient (default: `root`) |
-| `-o ouifile` | OUI vendor database file, a regular file rather than a symbolic link (default: `/var/neighbot/oui.txt`) |
+| `-o ouifile` | OUI vendor database file, a regular file rather than a symbolic link (default: `/var/neighbot/oui.txt`, else `/usr/local/share/arp-scan/ieee-oui.txt` if that cannot be read) |
 | `-p` | Disable active probing (passive only) |
 | `-q` | Quiet mode. No email notifications, events are still logged |
 | `-r` | Report mode. Print database summary to stdout (or email with `-m`; a `sendmail` still running after two minutes gets `SIGALRM`, which ends it unless it catches the signal, as Exim does), then exit. Only errors go to stderr, so a report run from cron produces no other output |
@@ -190,7 +193,7 @@ sudo neighbot -r -m admin@example.com
 | **changed** | IP seen with a different MAC than previously recorded | yes |
 | **flip-flop** | IP alternates between two known MACs (VRRP/HSRP, dual-homing, or spoofing). Storm detection suppresses rapid repeats, in the log too, also when three or more MACs take turns (seen as changed events), separately on each interface | yes |
 | **reappeared** | Known MAC/IP pair seen again after 180 days or more of silence; for a station already seen since the start, silence is timed on the monotonic clock, so a wall-clock step does not cause it | yes |
-| **bogon** | IP outside every local subnet of the monitored interfaces (possible spoofing); an IP foreign to the receiving interface but local to another monitored one is ignored, unless it is recorded on the receiving one (see below). On Linux, an IP the host reaches without a gateway through the interface, as with an on-link route holding no address of the host, is local too (at most 64 route lookups a second; past that, as in a flood of foreign addresses, an IP counts as foreign). An IP already recorded on the interface is never a bogon there, even once it has left every subnet: another MAC claiming it is reported as changed, so neither a restart nor such a flood can hide a spoof. An interface with no subnet of an address family reports no bogons for it; a /32 or /128 address, such as a DHCPv6 lease, does not count as a subnet. The subnets of a skipped macvlan or carp interface count for the interface it sits on, whose capture sees its frames (its addresses are never a probe source there); only a carp interface that exists when neighbot starts is known, as pledge then forbids asking for its parent. Subnets are re-read every minute, on `SIGHUP`, and before reporting a bogon (at most once a second) | yes |
+| **bogon** | IP outside every local subnet of the monitored interfaces (possible spoofing); an IP foreign to the receiving interface but local to another monitored one is ignored, unless it is recorded on the receiving one (see below). On Linux, an IP the host reaches without a gateway through the interface, as with an on-link route holding no address of the host, is local too (at most 64 route lookups a second; past that, as in a flood of foreign addresses, an IP counts as foreign). An IP already recorded on the interface is never a bogon there, even once it has left every subnet: another MAC claiming it is reported as changed, so neither a restart nor such a flood can hide a spoof. An interface with no subnet of an address family reports no bogons for it; a /32 or /128 address, such as a DHCPv6 lease, does not count as a subnet. The subnets of a skipped macvlan or carp interface count for the interface it sits on, whose capture sees its frames (its addresses are never a probe source there); on OpenBSD only a carp interface that exists when neighbot starts is known, as pledge then forbids asking for its parent. Subnets are re-read every minute, on `SIGHUP`, and before reporting a bogon (at most once a second) | yes |
 | **fragmented** | The first fragment of an IPv6 packet carries an ND message, or headers going on into the next fragment that may hide one. RFC 6980 forbids fragmented ND, and Linux, FreeBSD and macOS drop it, but OpenBSD and NetBSD reassemble it and act on it (possible spoofing). Never stored; rate-limited like bogons, per address the message would record: the target of an NA or Redirect when the fragment holds it, the source otherwise | yes |
 | **ra-learned** | IPv6 on-link prefix announced by a Router Advertisement | yes (when learned; refreshes are silent) |
 | **moved** | MAC seen at a new IP while old IP no longer responds to probes. The obsolete entry is dropped. When the new IP is on another interface, both interfaces are named | yes |

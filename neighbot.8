@@ -265,7 +265,9 @@ as a subnet.
 The subnets of a skipped macvlan device or carp interface count for
 the interface it is on, whose capture sees its frames, but its
 addresses are never the source of a probe sent there.
-Only a carp interface that exists when
+On
+.Ox ,
+only a carp interface that exists when
 .Nm
 starts is known, as
 .Xr pledge 2
@@ -361,6 +363,9 @@ instead.
 So is the probe of an address the host has taken since it last read
 its addresses, as a VRRP router takes its virtual ones: the host never
 answers its own probes.
+The host's addresses are read again, at most once a second, before a
+probe is skipped as one of its own and before a timeout is reported,
+so an address it has just taken or given back counts as it is now.
 .El
 .Sh OBSOLETE ADDRESS CLEANUP
 .Nm
@@ -466,6 +471,14 @@ Use
 to re-download it into the source tree and
 .Sq make install
 to install it, or add a daily cron job to keep it current.
+.It Pa /usr/local/share/arp-scan/ieee-oui.txt
+OUI vendor database of the
+.Ox
+mac-vendor package, read instead when
+.Pa /var/neighbot/oui.txt
+cannot be read and no
+.Fl o
+is given.
 .It Pa /etc/systemd/system/neighbot.service
 Systemd unit file installed by
 .Sq make install-systemd

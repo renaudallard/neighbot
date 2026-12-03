@@ -1,5 +1,5 @@
 Name: neighbot
-Version: 0.5.18
+Version: 0.5.19
 Release: 1%{?dist}
 Summary: Network neighbor monitoring daemon
 
@@ -73,6 +73,22 @@ if [ -x /usr/bin/systemctl ]; then
 fi
 
 %changelog
+* Thu Dec 03 2026 Renaud Allard <renaud@allard.it> 0.5.19-1
+- Do not report the host's own addresses as moved: virtual addresses
+  of VRRP, keepalived and carp, addresses on a bridge above a
+  monitored port and labelled aliases
+- Count the subnets of skipped macvlan and carp interfaces as local
+- Probe from an address the probed station can answer, and stop
+  offering probes once no slot is left
+- Print only errors in report mode, fail on a closed stdout, and say
+  why an OUI file given with -o cannot be used
+- Fall back to the mac-vendor OUI file without -o, so the OpenBSD rc
+  script no longer names it
+- Run sendmail with SIGPIPE at its default, and log the signal that
+  ended it
+- Install the unit and rc script without following a link, and ship
+  the license in the RPM and Alpine packages
+
 * Tue Nov 03 2026 Renaud Allard <renaud@allard.it> 0.5.18-1
 - Process every frame that some common host acts on and drop only what
   all of them drop: any number of extension and fragment headers,

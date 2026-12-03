@@ -264,8 +264,8 @@ handle_event(int event, int af, const uint8_t *ip, const uint8_t *mac,
 			int n = db_find_other_entries(mac, af, ip,
 			    others, PROBE_MAX_SLOTS);
 			for (int i = 0; i < n; i++) {
-				if (capture_is_own_ip_fresh(others[i].af,
-				    others[i].ip))
+				if (capture_is_own_fresh(others[i].af,
+				    others[i].ip, mac))
 					continue;
 				/* on a temporary address rotation the older
 				 * temporaries on this link, in this /64 or in

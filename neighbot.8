@@ -135,9 +135,9 @@ IPv6 link-local address, sends from the zero address, and so does an
 IPv4 probe of an address only in the subnet of a skipped macvlan device
 or carp interface, as hosts filtering by reverse path drop a request
 from an address outside their subnet.
-Link-local addresses and IPs assigned to the monitored interfaces, or
-to a skipped macvlan device or carp interface on one, are excluded from
-probing.
+Link-local addresses are excluded from probing, and so are the
+host's own: an address that one of its interfaces holds, monitored or
+not, used by a station with the MAC address of one of its interfaces.
 This flag makes
 .Nm
 purely passive.

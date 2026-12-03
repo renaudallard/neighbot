@@ -223,15 +223,18 @@ path drop a request from an address outside their subnet.
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
 since every IPv6 interface has one alongside its global address.
-IPs assigned to the host's monitored interfaces, or to a skipped macvlan
-or carp interface on one, are also excluded, preventing false "moved"
-alerts when the host has multiple IPs across VLANs or other interfaces, or
-virtual addresses (keepalived, carp). Those of other interfaces are not:
-in another routing domain or VRF, the same address can be another
-station's on the monitored link. They are read again, at most once a
+The host's own addresses are also excluded, preventing false "moved"
+alerts when it has multiple IPs across VLANs or other interfaces, or
+virtual addresses (keepalived, carp): an address is the host's own when
+one of its interfaces holds it and the station using it has the MAC of one
+of its interfaces, whether that interface is monitored or its frames only
+pass through a monitored one (a macvlan or carp interface, a bridge or
+bond above a monitored port). The same address used by another station on
+the link, as when the host holds it in another routing domain or VRF, is
+probed like any other. The addresses are read again, at most once a
 second, before a probe is scheduled and before a timeout is reported as a
-move, so that an address the host has just taken or given back, as a VRRP
-router does with its virtual addresses, counts as it is now.
+move, so that one the host has just taken or given back, as a VRRP router
+does with its virtual addresses, counts as it is now.
 
 Disable probing with `-p` for purely passive monitoring.
 

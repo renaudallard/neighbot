@@ -22,6 +22,9 @@ struct config          cfg;
 volatile sig_atomic_t  quit;
 volatile sig_atomic_t  save;
 
+/* for the addresses of an interface whose MAC does not matter */
+static const uint8_t nomac[6];
+
 #define ASSERT(cond, msg) do { \
 	if (!(cond)) { \
 		fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); \
@@ -98,19 +101,24 @@ test_own_ip(void)
 {
 	uint8_t ip4[4] = { 192, 168, 1, 1 };
 	uint8_t ip4_other[4] = { 10, 0, 0, 1 };
+	uint8_t ip4_tun[4] = { 10, 9, 0, 1 };
 	uint8_t ip6[16] = { 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
 	                     0, 0, 0, 0, 0, 0, 0, 0x01 };
 	uint8_t ip6_other[16] = { 0x20, 0x01, 0x0d, 0xb9, 0, 0, 0, 0,
 	                           0, 0, 0, 0, 0, 0, 0, 0x01 };
+	uint8_t mac0[6] = { 0x02, 0, 0, 0, 0x0a, 0x01 };
+	uint8_t mac1[6] = { 0x02, 0, 0, 0, 0x0c, 0x01 };
+	uint8_t peer[6] = { 0x02, 0, 0, 0, 0x0b, 0x01 };
+	uint8_t none[6] = { 0 };
 
 	capture_reset_own_ips();
 
 	/* no own IPs configured. should return 0 */
-	ASSERT(capture_is_own_ip(AF_INET, ip4) == 0,
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0) == 0,
 	       "no own IPs, should not match");
 
-	capture_add_own_ip("eth0", AF_INET, ip4);
-	capture_add_own_ip("eth0", AF_INET6, ip6);
+	capture_add_own_ip("eth0", AF_INET, ip4, mac0);
+	capture_add_own_ip("br0", AF_INET6, ip6, mac1);
 
 	/* a link-local with a KAME-embedded scope id matches the address
 	 * as seen on the wire */
@@ -120,23 +128,38 @@ test_own_ip(void)
 		uint8_t wire[16] = { 0xfe, 0x80, 0x00, 0x00, 0, 0, 0, 0,
 		                     0, 0, 0, 0, 0, 0, 0, 0x77 };
 
-		capture_add_own_ip("eth0", AF_INET6, kame);
-		ASSERT(capture_is_own_ip(AF_INET6, wire) == 1,
+		capture_add_own_ip("eth0", AF_INET6, kame, mac0);
+		ASSERT(capture_is_own_fresh(AF_INET6, wire, mac0) == 1,
 		       "scoped link-local should match the wire address");
 	}
 
-	ASSERT(capture_is_own_ip(AF_INET, ip4) == 1,
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0) == 1,
 	       "192.168.1.1 should be own IP");
-	ASSERT(capture_is_own_ip(AF_INET, ip4_other) == 0,
+	ASSERT(capture_is_own_fresh(AF_INET, ip4_other, mac0) == 0,
 	       "10.0.0.1 should not be own IP");
-	ASSERT(capture_is_own_ip(AF_INET6, ip6) == 1,
+	ASSERT(capture_is_own_fresh(AF_INET6, ip6, mac1) == 1,
 	       "2001:db8::1 should be own IP");
-	ASSERT(capture_is_own_ip(AF_INET6, ip6_other) == 0,
+	ASSERT(capture_is_own_fresh(AF_INET6, ip6_other, mac1) == 0,
 	       "2001:db9::1 should not be own IP");
+
+	/* the host answers for an address with the MAC of any of its
+	 * interfaces, but another station using an address the host also
+	 * holds, as in another routing domain, is not the host */
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac1) == 1,
+	       "an own IP from another own MAC should be own");
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, peer) == 0,
+	       "an own IP from a foreign MAC should not be own");
+
+	/* an interface without a MAC lends none */
+	capture_add_own_ip("tun0", AF_INET, ip4_tun, none);
+	ASSERT(capture_is_own_fresh(AF_INET, ip4_tun, none) == 0,
+	       "the zero MAC should never be the host's");
+	ASSERT(capture_is_own_fresh(AF_INET, ip4_tun, mac0) == 1,
+	       "an address without a MAC from an own MAC should be own");
 
 	/* reset clears all */
 	capture_reset_own_ips();
-	ASSERT(capture_is_own_ip(AF_INET, ip4) == 0,
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0) == 0,
 	       "after reset, should not match");
 
 	printf("  own_ip: ok\n");
@@ -200,11 +223,11 @@ test_probe_src(void)
 
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "no link-local, IPv6 source should be unspecified");
-	capture_add_own_ip("eth0", AF_INET6, g6);
-	capture_add_own_ip("eth1", AF_INET6, ll6);
+	capture_add_own_ip("eth0", AF_INET6, g6, nomac);
+	capture_add_own_ip("eth1", AF_INET6, ll6, nomac);
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "a global address is not used as NS source");
-	capture_add_own_ip("eth0", AF_INET6, ll6);
+	capture_add_own_ip("eth0", AF_INET6, ll6, nomac);
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 1 &&
 	       src[0] == 0xfe && src[1] == 0x80 && src[2] == 0 &&
 	       src[3] == 0 && src[15] == 0x01,
@@ -439,7 +462,7 @@ test_prefix_configured(void)
 	capture_reset_subnets();
 	capture_reset_own_ips();
 	capture_add_subnet("eth0", AF_INET6, lease, m128, 0);
-	capture_add_own_ip("eth0", AF_INET6, lease);
+	capture_add_own_ip("eth0", AF_INET6, lease, nomac);
 
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 64) == 1,
 	       "the /64 holding the lease should count as configured");
@@ -454,7 +477,7 @@ test_prefix_configured(void)
 	capture_reset_subnets();
 	capture_reset_own_ips();
 	capture_add_subnet("eth0", AF_INET6, slaac, m64, 0);
-	capture_add_own_ip("eth0", AF_INET6, slaac);
+	capture_add_own_ip("eth0", AF_INET6, slaac, nomac);
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, slaac, 64) == 1,
 	       "the /64 of the address should count as configured");
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 48) == 0,

@@ -81,6 +81,7 @@ struct local_ip {
 	char    iface[32];
 	int     af;
 	uint8_t ip[16];
+	uint8_t mac[6];	/* of iface, zeros when it has none */
 };
 
 static struct local_ip own_ips[MAX_LOCAL_IPS];
@@ -273,6 +274,29 @@ capture_reset_learned_subnets(void)
 	memset(learned, 0, sizeof(learned));
 }
 
+/* Whether ifa is the link-layer entry of an interface with a 6-byte
+ * address, copied into mac. */
+static int
+link_mac(struct ifaddrs *ifa, uint8_t mac[6])
+{
+	if (!ifa->ifa_addr)
+		return 0;
+#if defined(__linux__)
+	struct sockaddr_ll *sll = (struct sockaddr_ll *)ifa->ifa_addr;
+
+	if (sll->sll_family != AF_PACKET || sll->sll_halen != 6)
+		return 0;
+	memcpy(mac, sll->sll_addr, 6);
+#else
+	struct sockaddr_dl *sdl = (struct sockaddr_dl *)ifa->ifa_addr;
+
+	if (sdl->sdl_family != AF_LINK || sdl->sdl_alen != 6)
+		return 0;
+	memcpy(mac, LLADDR(sdl), 6);
+#endif
+	return 1;
+}
+
 static void
 fill_local_macs(struct iface *ifaces, int count)
 {
@@ -284,38 +308,16 @@ fill_local_macs(struct iface *ifaces, int count)
 	}
 
 	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-		if (!ifa->ifa_addr)
-			continue;
+		uint8_t mac[6];
 
-#if defined(__linux__)
-		if (ifa->ifa_addr->sa_family != AF_PACKET)
-			continue;
-		struct sockaddr_ll *sll =
-		    (struct sockaddr_ll *)ifa->ifa_addr;
-		if (sll->sll_halen != 6)
+		if (!link_mac(ifa, mac))
 			continue;
 		for (int i = 0; i < count; i++) {
 			if (strcmp(ifaces[i].name, ifa->ifa_name) == 0) {
-				memcpy(ifaces[i].local_mac,
-				    sll->sll_addr, 6);
+				memcpy(ifaces[i].local_mac, mac, 6);
 				break;
 			}
 		}
-#else
-		if (ifa->ifa_addr->sa_family != AF_LINK)
-			continue;
-		struct sockaddr_dl *sdl =
-		    (struct sockaddr_dl *)ifa->ifa_addr;
-		if (sdl->sdl_alen != 6)
-			continue;
-		for (int i = 0; i < count; i++) {
-			if (strcmp(ifaces[i].name, ifa->ifa_name) == 0) {
-				memcpy(ifaces[i].local_mac,
-				    LLADDR(sdl), 6);
-				break;
-			}
-		}
-#endif
 	}
 
 	freeifaddrs(ifap);
@@ -510,7 +512,7 @@ capture_reset_subnets(void)
 static void
 fill_local_ips(struct iface *ifaces, int count)
 {
-	struct ifaddrs *ifap, *ifa;
+	struct ifaddrs *ifap, *ifa, *l;
 	static int full_warned;
 
 	/* keep the current table if the addresses cannot be read */
@@ -523,16 +525,17 @@ fill_local_ips(struct iface *ifaces, int count)
 	/* The IPv6 link-local addresses of the monitored interfaces go in
 	 * first: probes are sent from them, and getifaddrs() may list
 	 * hundreds of IPv4 addresses before any IPv6 one. Then their other
-	 * addresses, and last those of a macvlan or carp interface on one,
-	 * whose frames it captures, as the host never answers a probe of an
-	 * address of its own. Not those of other interfaces, which may be
-	 * in another routing domain, where the address is another
-	 * station's, nor link-local ones, of another link. */
-	for (int pass = 0; pass < 3; pass++) {
+	 * addresses, those of a macvlan or carp interface on one, and last
+	 * those of the other interfaces, as far as there is room: the
+	 * frames of a bridge or bond above a monitored port, or of another
+	 * interface on the same link, are captured too. Link-local
+	 * addresses of other links are never probed. */
+	for (int pass = 0; pass < 4; pass++) {
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 			int af, ll, want;
 			const uint8_t *addr;
 			char lower[IF_NAMESIZE];
+			uint8_t mac[6] = { 0 };
 
 			if (!ifa->ifa_addr)
 				continue;
@@ -552,26 +555,31 @@ fill_local_ips(struct iface *ifaces, int count)
 			ll = (af == AF_INET6 && IS_LINKLOCAL6(addr));
 			if (is_monitored(ifaces, count, ifa->ifa_name))
 				want = ll ? 0 : 1;
-			else
-				want = 2;
-			if (want != pass)
+			else if (pass < 2 || ll ||
+			    (af == AF_INET && IS_LINKLOCAL4(addr)))
 				continue;
-			if (want == 2 && (ll ||
-			    (af == AF_INET && IS_LINKLOCAL4(addr)) ||
-			    !monitored_lower(ifaces, count, ifa->ifa_name,
-			    lower)))
+			else
+				want = monitored_lower(ifaces, count,
+				    ifa->ifa_name, lower) ? 2 : 3;
+			if (want != pass)
 				continue;
 
 			if (own_ip_count >= MAX_LOCAL_IPS) {
-				if (!full_warned)
+				if (pass < 3 && !full_warned) {
 					log_msg("local IP table full (%d), "
 					    "some own IPs not tracked",
 					    MAX_LOCAL_IPS);
-				full_warned = 1;
+					full_warned = 1;
+				}
 				break;
 			}
 
-			capture_add_own_ip(ifa->ifa_name, af, addr);
+			for (l = ifap; l; l = l->ifa_next) {
+				if (strcmp(l->ifa_name, ifa->ifa_name) == 0 &&
+				    link_mac(l, mac))
+					break;
+			}
+			capture_add_own_ip(ifa->ifa_name, af, addr, mac);
 		}
 	}
 
@@ -579,7 +587,8 @@ fill_local_ips(struct iface *ifaces, int count)
 }
 
 void
-capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
+capture_add_own_ip(const char *iface, int af, const uint8_t *ip,
+                   const uint8_t *mac)
 {
 	int alen = ip_len(af);
 	struct local_ip *l;
@@ -592,6 +601,7 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
 	l->af = af;
 	memset(l->ip, 0, sizeof(l->ip));
 	memcpy(l->ip, ip, alen);
+	memcpy(l->mac, mac, 6);
 	/* KAME stacks (OpenBSD, NetBSD) return link-local addresses from
 	 * getifaddrs() with the scope id embedded in bytes 2-3; those bytes
 	 * are zero on the wire, so clear them to compare with packets */
@@ -666,17 +676,28 @@ capture_reset_own_ips(void)
 	own_ip_count = 0;
 }
 
-int
-capture_is_own_ip(int af, const uint8_t *ip)
+/*
+ * Whether the station at ip with mac is the host itself: it holds ip on
+ * one of its interfaces, and mac is the address of one of them. Its
+ * frames are seen on a monitored interface whichever of its interfaces
+ * on that link holds the address: a bridge above a monitored port, a
+ * macvlan on it. The same address used by another station, when the
+ * host holds it in another routing domain, is not the host's.
+ */
+static int
+is_own(int af, const uint8_t *ip, const uint8_t *mac)
 {
-	int alen = ip_len(af);
+	static const uint8_t none[6];
+	int alen = ip_len(af), held = 0, ours = 0;
 
 	for (int i = 0; i < own_ip_count; i++) {
 		if (own_ips[i].af == af &&
 		    memcmp(own_ips[i].ip, ip, alen) == 0)
-			return 1;
+			held = 1;
+		if (memcmp(own_ips[i].mac, mac, 6) == 0)
+			ours = 1;
 	}
-	return 0;
+	return held && ours && memcmp(mac, none, 6) != 0;
 }
 
 /*
@@ -990,16 +1011,16 @@ capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 }
 
 /*
- * capture_is_own_ip() on the interface addresses read again, at most once
- * a second: an address the host took since the last periodic refresh, as
- * a VRRP router takes its virtual addresses, is its own before that
- * refresh finds it, and one it gave back at a failback no longer is.
+ * is_own() on the interface addresses read again, at most once a second:
+ * an address the host took since the last periodic refresh, as a VRRP
+ * router takes its virtual addresses, is its own before that refresh
+ * finds it, and one it gave back at a failback no longer is.
  */
 int
-capture_is_own_ip_fresh(int af, const uint8_t *ip)
+capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac)
 {
 	refresh_limited();
-	return capture_is_own_ip(af, ip);
+	return is_own(af, ip, mac);
 }
 
 static int

@@ -46,7 +46,7 @@ capture_prefix_configured(const char *iface, int af, const uint8_t *prefix,
 }
 
 int
-capture_is_own_ip(int af, const uint8_t *ip)
+capture_is_own_ip_fresh(int af, const uint8_t *ip)
 {
 	(void)af; (void)ip;
 	return 0;

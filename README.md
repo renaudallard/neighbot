@@ -226,10 +226,10 @@ or carp interface on one, are also excluded, preventing false "moved"
 alerts when the host has multiple IPs across VLANs or other interfaces, or
 virtual addresses (keepalived, carp). Those of other interfaces are not:
 in another routing domain or VRF, the same address can be another
-station's on the monitored link. They are read once a minute, so an address
-the host takes in between, as a VRRP router takes its virtual addresses,
-can be probed; before a timeout is reported as a move, the addresses are
-read again.
+station's on the monitored link. They are read again, at most once a
+second, before a probe is scheduled and before a timeout is reported as a
+move, so that an address the host has just taken or given back, as a VRRP
+router does with its virtual addresses, counts as it is now.
 
 Disable probing with `-p` for purely passive monitoring.
 

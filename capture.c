@@ -965,16 +965,16 @@ capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 }
 
 /*
- * capture_is_own_ip(), but re-read the interface addresses first, at most
- * once a second, when ip is not among them: an address the host took
- * since the last periodic refresh, as a VRRP router takes its virtual
- * addresses, is its own before that refresh finds it.
+ * capture_is_own_ip() on the interface addresses read again, at most once
+ * a second: an address the host took since the last periodic refresh, as
+ * a VRRP router takes its virtual addresses, is its own before that
+ * refresh finds it, and one it gave back at a failback no longer is.
  */
 int
 capture_is_own_ip_fresh(int af, const uint8_t *ip)
 {
-	return capture_is_own_ip(af, ip) ||
-	    (refresh_limited() && capture_is_own_ip(af, ip));
+	refresh_limited();
+	return capture_is_own_ip(af, ip);
 }
 
 static int

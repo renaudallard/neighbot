@@ -72,10 +72,10 @@ The usual `CPPFLAGS`, `CFLAGS` and `LDFLAGS` are honoured.
 `-D_FORTIFY_SOURCE=2` is added unless they already set a fortify level,
 so a distribution's own level is kept.
 
-| OS | Install libpcap |
-|----|-----------------|
+| OS | Install libpcap and headers |
+|----|-----------------------------|
 | Debian / Ubuntu | `apt install libpcap-dev` |
-| Alpine | `apk add libpcap-dev` |
+| Alpine | `apk add libpcap-dev linux-headers` |
 | Fedora / RHEL | `dnf install libpcap-devel` |
 | FreeBSD / OpenBSD / NetBSD | included in base |
 

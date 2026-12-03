@@ -44,7 +44,7 @@ test_neighbot_format(void)
 	    "11:22:33 Widgets Inc\n"
 	    "de:ad:be Evil Corp\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	/* lookup hit */
 	uint8_t mac1[6] = { 0xaa, 0xbb, 0xcc, 0x01, 0x02, 0x03 };
@@ -73,7 +73,7 @@ test_arpscan_format(void)
 	    "AABBCC\tAcme Corp\n"
 	    "112233\tWidgets Inc\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t mac[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
 	const char *v = oui_lookup(mac);
@@ -96,7 +96,7 @@ test_overflow_rejected(void)
 	    "10000000aa:bb:cc Bogus Vendor\n"
 	    "aa:bb:cc Acme Corp\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t mac[6] = { 0xaa, 0xbb, 0xcc, 0x01, 0x02, 0x03 };
 	const char *v = oui_lookup(mac);
@@ -115,7 +115,7 @@ test_empty_file(void)
 {
 	write_file(TEST_TMP, "");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t mac[6] = { 0xaa, 0xbb, 0xcc, 0x01, 0x02, 0x03 };
 	if (oui_lookup(mac) != NULL) {
@@ -135,7 +135,7 @@ test_control_bytes(void)
 	    "aa:bb:cc Evil\033[31mRED\bCorp\n"
 	    "112233\tTab\033Corp\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t mac1[6] = { 0xaa, 0xbb, 0xcc, 0, 0, 0 };
 	uint8_t mac2[6] = { 0x11, 0x22, 0x33, 0, 0, 0 };
@@ -162,7 +162,7 @@ test_c1_and_utf8(void)
 	    "aa:bb:02 Evil\302\23331mX\n"
 	    "aa:bb:03 Raw\233X\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t m1[6] = { 0xaa, 0xbb, 0x01, 0, 0, 0 };
 	uint8_t m2[6] = { 0xaa, 0xbb, 0x02, 0, 0, 0 };
@@ -208,7 +208,7 @@ test_invalid_utf8(void)
 		snprintf(buf, sizeof(buf), "aa:bb:%02x %s\n",
 		    (unsigned)(0x10 + i), c[i].in);
 		write_file(TEST_TMP, buf);
-		oui_load(TEST_TMP);
+		oui_load(TEST_TMP, 0);
 		v = oui_lookup(mac);
 		if (!v || strcmp(v, c[i].out) != 0) {
 			fprintf(stderr, "test_invalid_utf8: case %zu: got "
@@ -228,7 +228,7 @@ test_crlf(void)
 	    "aa:bb:cc Acme Corp\r\n"
 	    "112233\tWidgets Inc\r\n");
 
-	oui_load(TEST_TMP);
+	oui_load(TEST_TMP, 0);
 
 	uint8_t mac1[6] = { 0xaa, 0xbb, 0xcc, 0, 0, 0 };
 	uint8_t mac2[6] = { 0x11, 0x22, 0x33, 0, 0, 0 };
@@ -248,7 +248,7 @@ test_crlf(void)
 static void
 test_nonexistent(void)
 {
-	oui_load("tmp/test_ouiload_no_such_file.txt");
+	oui_load("tmp/test_ouiload_no_such_file.txt", 0);
 	oui_free();
 }
 

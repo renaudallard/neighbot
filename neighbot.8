@@ -111,7 +111,12 @@ Email recipient for notifications.
 Default:
 .Ql root .
 .It Fl o Ar ouifile
-Path to the OUI vendor database file.
+Path to the OUI vendor database file, a regular file rather than a
+symbolic link.
+A file given with
+.Fl o
+that cannot be used is reported as an error; the default one is
+optional.
 Both the neighbot format
 .Pq aa:bb:cc Vendor
 and the arp-scan format
@@ -186,10 +191,7 @@ it is
 if readable, else
 .Pa /usr/local/share/arp-scan/ieee-oui.txt .
 If it cannot be loaded, vendor names show as
-.Ql <unknown> ,
-and a file given with
-.Fl o
-is reported on stderr.
+.Ql <unknown> .
 .It Fl s Ar sendmail
 Path to the sendmail-compatible mail program used for notifications.
 Default:

@@ -154,7 +154,7 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 | `-f dbfile` | Database file (default: `/var/neighbot/neighbot.csv`) |
 | `-i iface` | Monitor only this interface (default: all Ethernet interfaces) |
 | `-m mailto` | Email recipient (default: `root`) |
-| `-o ouifile` | OUI vendor database file (default: `/var/neighbot/oui.txt`) |
+| `-o ouifile` | OUI vendor database file, a regular file rather than a symbolic link (default: `/var/neighbot/oui.txt`) |
 | `-p` | Disable active probing (passive only) |
 | `-q` | Quiet mode. No email notifications, events are still logged |
 | `-r` | Report mode. Print database summary to stdout (or email with `-m`; a `sendmail` still running after two minutes gets `SIGALRM`, which ends it unless it catches the signal, as Exim does), then exit. Only errors go to stderr, so a report run from cron produces no other output |
@@ -396,7 +396,8 @@ neighbot_flags=-u _neighbot -o /usr/local/share/arp-scan/ieee-oui.txt -m admin@e
 The OUI vendor database is optional and installed by `make install` to
 `/var/neighbot/oui.txt`. It is loaded once at startup. If the file is not
 found, a warning is logged and neighbot continues without vendor names; a
-report (`-r`) only says so for a file given with `-o`.
+file given with `-o` that cannot be used (missing, a symbolic link, not a
+regular file) is reported as an error, which a report (`-r`) also prints.
 
 Two file formats are supported:
 

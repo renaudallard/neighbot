@@ -109,8 +109,19 @@ sanitize_vendor(char *s)
 	}
 }
 
+/* A file that cannot be used is an error when it was named with -o, and
+ * a notice for the default one, which need not be there. */
+static void
+oui_fail(int named, const char *path, const char *why)
+{
+	if (named)
+		log_err("cannot use OUI file %s: %s", path, why);
+	else
+		log_msg("cannot use OUI file %s: %s", path, why);
+}
+
 int
-oui_load(const char *path)
+oui_load(const char *path, int named)
 {
 	FILE *fp;
 	char line[256];
@@ -124,19 +135,17 @@ oui_load(const char *path)
 		struct stat st;
 
 		if (fd < 0) {
-			log_msg("cannot open OUI file %s: %s", path,
-			    strerror(errno));
+			oui_fail(named, path, strerror(errno));
 			return 0;
 		}
 		if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode)) {
-			log_msg("OUI file %s is not a regular file", path);
+			oui_fail(named, path, "not a regular file");
 			close(fd);
 			return 0;
 		}
 		fp = fdopen(fd, "r");
 		if (!fp) {
-			log_msg("cannot open OUI file %s: %s", path,
-			    strerror(errno));
+			oui_fail(named, path, strerror(errno));
 			close(fd);
 			return 0;
 		}

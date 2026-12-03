@@ -24,7 +24,7 @@ volatile sig_atomic_t  save;
 int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-	oui_load(fuzz_tmp_write("fuzz_ouiload", data, size));
+	oui_load(fuzz_tmp_write("fuzz_ouiload", data, size), 0);
 	oui_free();
 	return 0;
 }

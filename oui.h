@@ -29,7 +29,7 @@
 
 #include <stdint.h>
 
-int         oui_load(const char *path);
+int         oui_load(const char *path, int named);
 const char *oui_lookup(const uint8_t *mac);
 void        oui_free(void);
 

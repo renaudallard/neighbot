@@ -280,6 +280,10 @@ main(int argc, char *argv[])
 			cfg.mailto = optarg;
 			break;
 		case 'o':
+			if (optarg[0] == '\0') {
+				fprintf(stderr, "invalid OUI file\n");
+				return 1;
+			}
 			cfg.ouifile = optarg;
 			cfg.oui_explicit = 1;
 			break;
@@ -316,16 +320,12 @@ main(int argc, char *argv[])
 			db_free();
 			return 1;
 		}
-		/* only errors are printed: say when the file asked for
-		 * gives no vendor names */
-		if (cfg.oui_explicit) {
-			if (oui_load(cfg.ouifile) == 0)
-				log_err("no vendor names loaded from %s",
-				    cfg.ouifile);
-		} else if (access(DEFAULT_OUIFILE, R_OK) == 0)
-			oui_load(DEFAULT_OUIFILE);
+		if (cfg.oui_explicit)
+			oui_load(cfg.ouifile, 1);
+		else if (access(DEFAULT_OUIFILE, R_OK) == 0)
+			oui_load(DEFAULT_OUIFILE, 0);
 		else
-			oui_load(OPENBSD_OUIFILE);
+			oui_load(OPENBSD_OUIFILE, 0);
 
 #ifdef __OpenBSD__
 		tzset();
@@ -408,7 +408,7 @@ main(int argc, char *argv[])
 		db_free();
 		return 1;
 	}
-	oui_load(cfg.ouifile);
+	oui_load(cfg.ouifile, cfg.oui_explicit);
 
 	nifaces = capture_open_all(ifaces, MAX_IFACES);
 	if (nifaces <= 0) {

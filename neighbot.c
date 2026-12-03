@@ -316,9 +316,13 @@ main(int argc, char *argv[])
 			db_free();
 			return 1;
 		}
-		if (cfg.oui_explicit)
-			oui_load(cfg.ouifile);
-		else if (access(DEFAULT_OUIFILE, R_OK) == 0)
+		/* only errors are printed: say when the file asked for
+		 * gives no vendor names */
+		if (cfg.oui_explicit) {
+			if (oui_load(cfg.ouifile) == 0)
+				log_err("no vendor names loaded from %s",
+				    cfg.ouifile);
+		} else if (access(DEFAULT_OUIFILE, R_OK) == 0)
 			oui_load(DEFAULT_OUIFILE);
 		else
 			oui_load(OPENBSD_OUIFILE);

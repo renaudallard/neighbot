@@ -182,7 +182,10 @@ it is
 if readable, else
 .Pa /usr/local/share/arp-scan/ieee-oui.txt .
 If it cannot be loaded, vendor names show as
-.Ql <unknown> .
+.Ql <unknown> ,
+and a file given with
+.Fl o
+is reported on stderr.
 .It Fl s Ar sendmail
 Path to the sendmail-compatible mail program used for notifications.
 Default:

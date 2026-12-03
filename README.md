@@ -389,7 +389,8 @@ neighbot_flags=-u _neighbot -o /usr/local/share/arp-scan/ieee-oui.txt -m admin@e
 
 The OUI vendor database is optional and installed by `make install` to
 `/var/neighbot/oui.txt`. It is loaded once at startup. If the file is not
-found, a warning is logged and neighbot continues without vendor names.
+found, a warning is logged and neighbot continues without vendor names; a
+report (`-r`) only says so for a file given with `-o`.
 
 Two file formats are supported:
 

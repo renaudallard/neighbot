@@ -308,6 +308,17 @@ fill_local_macs(struct iface *ifaces, int count)
 	freeifaddrs(ifap);
 }
 
+/* Whether name is one of the count monitored interfaces. */
+static int
+is_monitored(const struct iface *ifaces, int count, const char *name)
+{
+	for (int i = 0; i < count; i++) {
+		if (strcmp(ifaces[i].name, name) == 0)
+			return 1;
+	}
+	return 0;
+}
+
 static void
 fill_local_subnets(struct iface *ifaces, int count)
 {
@@ -324,7 +335,6 @@ fill_local_subnets(struct iface *ifaces, int count)
 	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 		int af;
 		const uint8_t *addr, *mask;
-		int found = 0;
 
 		if (!ifa->ifa_addr || !ifa->ifa_netmask)
 			continue;
@@ -357,13 +367,7 @@ fill_local_subnets(struct iface *ifaces, int count)
 			continue;
 
 		/* only track subnets for monitored interfaces */
-		for (int i = 0; i < count; i++) {
-			if (strcmp(ifaces[i].name, ifa->ifa_name) == 0) {
-				found = 1;
-				break;
-			}
-		}
-		if (!found)
+		if (!is_monitored(ifaces, count, ifa->ifa_name))
 			continue;
 
 		if (subnet_count >= MAX_SUBNETS) {
@@ -419,14 +423,18 @@ fill_local_ips(struct iface *ifaces, int count)
 	}
 	own_ip_count = 0;
 
-	/* IPv6 link-local addresses go in first: probes are sent from
-	 * them, and getifaddrs() may list hundreds of IPv4 addresses
-	 * before any IPv6 one */
-	for (int pass = 0; pass < 2; pass++) {
+	/* The IPv6 link-local addresses of the monitored interfaces go in
+	 * first: probes are sent from them, and getifaddrs() may list
+	 * hundreds of IPv4 addresses before any IPv6 one. Then their other
+	 * addresses, and last those of the other interfaces: frames from a
+	 * skipped macvlan or carp interface, or one left out by -i, can
+	 * reach a monitored one, and the host never answers a probe of an
+	 * address of its own. Link-local addresses of other links are
+	 * never probed. */
+	for (int pass = 0; pass < 3; pass++) {
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-			int af, ll;
+			int af, ll, want;
 			const uint8_t *addr;
-			int found = 0;
 
 			if (!ifa->ifa_addr)
 				continue;
@@ -444,17 +452,13 @@ fill_local_ips(struct iface *ifaces, int count)
 				continue;
 			}
 			ll = (af == AF_INET6 && IS_LINKLOCAL6(addr));
-			if (ll != (pass == 0))
+			if (is_monitored(ifaces, count, ifa->ifa_name))
+				want = ll ? 0 : 1;
+			else if (ll || (af == AF_INET && IS_LINKLOCAL4(addr)))
 				continue;
-
-			for (int i = 0; i < count; i++) {
-				if (strcmp(ifaces[i].name,
-				    ifa->ifa_name) == 0) {
-					found = 1;
-					break;
-				}
-			}
-			if (!found)
+			else
+				want = 2;
+			if (want != pass)
 				continue;
 
 			if (own_ip_count >= MAX_LOCAL_IPS) {

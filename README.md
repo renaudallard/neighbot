@@ -562,7 +562,8 @@ Crashes and slow inputs are written to the current directory.
    trunk or in another network namespace, as for a container); ipvlan
    devices are kept, as unicast between two of them never reaches their
    lower device. On OpenBSD, carp(4) interfaces are skipped too (seen
-   through their parent, unless it is a skipped trunk)
+   through their parent, unless it is a skipped trunk). At most 64
+   interfaces are monitored
 2. Opens one pcap handle per interface with a BPF filter matching ARP, ND
    messages (ICMPv6 types 133 to 137), and IPv6 packets that start with a
    hop-by-hop, routing or destination options header, which the parser

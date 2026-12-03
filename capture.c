@@ -71,6 +71,7 @@ struct subnet {
 	int     af;
 	uint8_t addr[16];
 	uint8_t mask[16];
+	int     upper;	/* of a macvlan or carp interface on iface */
 };
 
 static struct subnet subnets[MAX_SUBNETS];
@@ -99,6 +100,18 @@ static int learned_count;
 /* the monitored interfaces, for refreshes triggered by the parser */
 static struct iface *mon_ifaces;
 static int mon_count;
+
+#if defined(__linux__)
+static int macvlan_lower(const char *, char [IF_NAMESIZE]);
+#elif defined(__OpenBSD__)
+/* the carp interfaces and their parents, read when the captures are
+ * opened: pledge(2) forbids the ioctl that tells them later */
+static struct {
+	char name[IFNAMSIZ];
+	char parent[IFNAMSIZ];
+} carps[MAX_IFACES];
+static int carp_count;
+#endif
 
 static void
 prefix_to_mask(int af, int prefix_len, uint8_t *mask)
@@ -319,6 +332,58 @@ is_monitored(const struct iface *ifaces, int count, const char *name)
 	return 0;
 }
 
+/*
+ * Whether name, an interface that is not monitored, is a macvlan or carp
+ * interface on a monitored one, written into lower. Such interfaces are
+ * skipped as their frames are captured on that one, so their addresses
+ * are on its link. On OpenBSD only a carp interface that was there when
+ * the captures were opened is known.
+ */
+static int
+monitored_lower(const struct iface *ifaces, int count, const char *name,
+                char lower[IF_NAMESIZE])
+{
+#if defined(__linux__)
+	return macvlan_lower(name, lower) &&
+	    is_monitored(ifaces, count, lower);
+#elif defined(__OpenBSD__)
+	for (int i = 0; i < carp_count; i++) {
+		if (strcmp(carps[i].name, name) == 0) {
+			strlcpy(lower, carps[i].parent, IF_NAMESIZE);
+			return is_monitored(ifaces, count, lower);
+		}
+	}
+	return 0;
+#else
+	(void)ifaces; (void)count; (void)name; (void)lower;
+	return 0;
+#endif
+}
+
+/* The family, address and netmask of ifa. Returns 0 for one that is not
+ * IPv4 or IPv6, or that has no netmask. */
+static int
+ifa_subnet(const struct ifaddrs *ifa, int *af, const uint8_t **addr,
+           const uint8_t **mask)
+{
+	if (!ifa->ifa_addr || !ifa->ifa_netmask)
+		return 0;
+	*af = ifa->ifa_addr->sa_family;
+	if (*af == AF_INET) {
+		*addr = (const uint8_t *)
+		    &((const struct sockaddr_in *)ifa->ifa_addr)->sin_addr;
+		*mask = (const uint8_t *)
+		    &((const struct sockaddr_in *)ifa->ifa_netmask)->sin_addr;
+	} else if (*af == AF_INET6) {
+		*addr = (const uint8_t *)
+		    &((const struct sockaddr_in6 *)ifa->ifa_addr)->sin6_addr;
+		*mask = (const uint8_t *)
+		    &((const struct sockaddr_in6 *)ifa->ifa_netmask)->sin6_addr;
+	} else
+		return 0;
+	return 1;
+}
+
 static void
 fill_local_subnets(struct iface *ifaces, int count)
 {
@@ -332,53 +397,47 @@ fill_local_subnets(struct iface *ifaces, int count)
 	}
 	subnet_count = 0;
 
-	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-		int af;
-		const uint8_t *addr, *mask;
+	/* the subnets of the monitored interfaces go in first, then those
+	 * of a macvlan or carp interface on one, which count for that one */
+	for (int upper = 0; upper < 2; upper++) {
+		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
+			const char *name = ifa->ifa_name;
+			const uint8_t *addr, *mask;
+			char lower[IF_NAMESIZE];
+			int af;
 
-		if (!ifa->ifa_addr || !ifa->ifa_netmask)
-			continue;
+			if (!ifa_subnet(ifa, &af, &addr, &mask))
+				continue;
 
-		af = ifa->ifa_addr->sa_family;
-		if (af == AF_INET) {
-			struct sockaddr_in *sin =
-			    (struct sockaddr_in *)ifa->ifa_addr;
-			struct sockaddr_in *sinm =
-			    (struct sockaddr_in *)ifa->ifa_netmask;
-			addr = (const uint8_t *)&sin->sin_addr;
-			mask = (const uint8_t *)&sinm->sin_addr;
-		} else if (af == AF_INET6) {
-			struct sockaddr_in6 *sin6 =
-			    (struct sockaddr_in6 *)ifa->ifa_addr;
-			struct sockaddr_in6 *sin6m =
-			    (struct sockaddr_in6 *)ifa->ifa_netmask;
-			addr = (const uint8_t *)&sin6->sin6_addr;
-			mask = (const uint8_t *)&sin6m->sin6_addr;
-		} else {
-			continue;
+			/* skip link-local subnets: link-local sources are
+			 * accepted before any subnet check, so such an entry
+			 * never matches and would only make an interface
+			 * with no other address look as if it had a
+			 * configured subnet */
+			if ((af == AF_INET && IS_LINKLOCAL4(addr)) ||
+			    (af == AF_INET6 && IS_LINKLOCAL6(addr)))
+				continue;
+
+			if (is_monitored(ifaces, count, name) == upper)
+				continue;
+			if (upper) {
+				if (!monitored_lower(ifaces, count, name,
+				    lower))
+					continue;
+				name = lower;
+			}
+
+			if (subnet_count >= MAX_SUBNETS) {
+				if (!full_warned)
+					log_msg("subnet table full (%d), some "
+					    "local subnets not tracked",
+					    MAX_SUBNETS);
+				full_warned = 1;
+				break;
+			}
+
+			capture_add_subnet(name, af, addr, mask, upper);
 		}
-
-		/* skip link-local subnets: link-local sources are accepted
-		 * before any subnet check, so such an entry never matches and
-		 * would only make an interface with no other address look as
-		 * if it had a configured subnet */
-		if ((af == AF_INET && IS_LINKLOCAL4(addr)) ||
-		    (af == AF_INET6 && IS_LINKLOCAL6(addr)))
-			continue;
-
-		/* only track subnets for monitored interfaces */
-		if (!is_monitored(ifaces, count, ifa->ifa_name))
-			continue;
-
-		if (subnet_count >= MAX_SUBNETS) {
-			if (!full_warned)
-				log_msg("subnet table full (%d), some local "
-				    "subnets not tracked", MAX_SUBNETS);
-			full_warned = 1;
-			break;
-		}
-
-		capture_add_subnet(ifa->ifa_name, af, addr, mask);
 	}
 
 	freeifaddrs(ifap);
@@ -386,7 +445,7 @@ fill_local_subnets(struct iface *ifaces, int count)
 
 void
 capture_add_subnet(const char *iface, int af,
-                   const uint8_t *addr, const uint8_t *mask)
+                   const uint8_t *addr, const uint8_t *mask, int upper)
 {
 	int alen = ip_len(af);
 	struct subnet *s;
@@ -401,6 +460,7 @@ capture_add_subnet(const char *iface, int af,
 	memset(s->mask, 0, sizeof(s->mask));
 	memcpy(s->addr, addr, alen);
 	memcpy(s->mask, mask, alen);
+	s->upper = upper;
 	subnet_count++;
 }
 
@@ -503,7 +563,9 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
  * Pick the source address for a probe of target on iface: for IPv4 an
  * address of iface, preferably in the target's subnet; for IPv6 the
  * link-local address of iface. Returns 0 and fills src with zeros when
- * iface has no such address.
+ * iface has no such address. The address of a macvlan or carp interface
+ * on iface is never used: sent with the MAC of iface, it would move its
+ * neighbours' entry for it to that MAC.
  */
 int
 capture_probe_src(const char *iface, int af, const uint8_t *target,
@@ -518,7 +580,8 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 			struct subnet *s = &subnets[i];
 			int match;
 
-			if (s->af != AF_INET || strcmp(s->iface, iface) != 0)
+			if (s->af != AF_INET || s->upper ||
+			    strcmp(s->iface, iface) != 0)
 				continue;
 			match = net_match(af, target, s->addr, s->mask);
 			if (match || !found) {
@@ -1255,15 +1318,25 @@ capture_open_all(struct iface *ifaces, int max)
 		/* When monitoring all interfaces, skip carp interfaces: their
 		 * parent, which is monitored, carries all their frames, and
 		 * capturing on both would report stations twice. Keep one
-		 * whose parent is a VLAN trunk skipped above. */
+		 * whose parent is a VLAN trunk skipped above. Record each
+		 * with its parent, whose link its addresses are on. */
 		{
 			char carpdev[IFNAMSIZ];
 
-			if (!cfg.iface && carp_parent(dev->name, carpdev) &&
-			    !is_vlan_parent(carpdev, vlan_parents, nparents)) {
-				log_msg("skipping %s (carp on %s)", dev->name,
-				    carpdev);
-				continue;
+			if (carp_parent(dev->name, carpdev)) {
+				if (carp_count < MAX_IFACES) {
+					strlcpy(carps[carp_count].name,
+					    dev->name, IFNAMSIZ);
+					strlcpy(carps[carp_count].parent,
+					    carpdev, IFNAMSIZ);
+					carp_count++;
+				}
+				if (!cfg.iface && !is_vlan_parent(carpdev,
+				    vlan_parents, nparents)) {
+					log_msg("skipping %s (carp on %s)",
+					    dev->name, carpdev);
+					continue;
+				}
 			}
 		}
 #endif

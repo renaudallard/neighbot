@@ -246,6 +246,14 @@ Bogon packets are not added to the database.
 An interface with no subnet of an address family reports no bogons
 for it; a /32 or /128 address, such as a DHCPv6 lease, does not count
 as a subnet.
+The subnets of a skipped macvlan device or carp interface count for
+the interface it is on, whose capture sees its frames, but its
+addresses are never the source of a probe sent there.
+Only a carp interface that exists when
+.Nm
+starts is known, as
+.Xr pledge 2
+then forbids asking for its parent.
 An address already recorded on the receiving interface is not
 reported, whatever MAC claims it and even once it has left every
 subnet of the interface: another MAC is reported as a changed station.

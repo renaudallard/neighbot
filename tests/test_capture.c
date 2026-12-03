@@ -59,7 +59,7 @@ test_ipv4_subnet(void)
 	uint8_t ip_out[4] = { 10, 0, 0, 1 };
 
 	capture_reset_subnets();
-	capture_add_subnet("eth0", AF_INET, addr, mask);
+	capture_add_subnet("eth0", AF_INET, addr, mask, 0);
 
 	/* in subnet, correct iface */
 	ASSERT(capture_is_local("eth0", AF_INET, ip_in) == 1,
@@ -162,9 +162,9 @@ test_probe_src(void)
 	       "no address, IPv4 source should be unspecified");
 	ASSERT(src[0] == 0 && src[3] == 0, "unspecified IPv4 source");
 
-	capture_add_subnet("eth0", AF_INET, a1, m24);
-	capture_add_subnet("eth0", AF_INET, a2, m8);
-	capture_add_subnet("eth1", AF_INET, a1, m24);
+	capture_add_subnet("eth0", AF_INET, a1, m24, 0);
+	capture_add_subnet("eth0", AF_INET, a2, m8, 0);
+	capture_add_subnet("eth1", AF_INET, a1, m24, 0);
 
 	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
 	       memcmp(src, a2, 4) == 0,
@@ -174,6 +174,20 @@ test_probe_src(void)
 	       "IPv4 source should fall back to the first address");
 	ASSERT(capture_probe_src("eth2", AF_INET, t1, src) == 0,
 	       "no IPv4 address on eth2");
+
+	/* the subnet of a macvlan or carp interface on eth0 is local to
+	 * eth0, but its address is never the source of a probe sent with
+	 * the MAC of eth0 */
+	capture_reset_subnets();
+	capture_add_subnet("eth0", AF_INET, a2, m8, 1);
+	ASSERT(capture_is_local("eth0", AF_INET, t1) == 1,
+	       "the subnet of an upper interface should be local");
+	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 0,
+	       "an upper interface's address should not be a probe source");
+	capture_add_subnet("eth0", AF_INET, a1, m24, 0);
+	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
+	       memcmp(src, a1, 4) == 0,
+	       "the probe source should be an address of the interface");
 
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "no link-local, IPv6 source should be unspecified");
@@ -197,7 +211,7 @@ test_probe_src(void)
 		                    0xff, 0xff };
 		uint8_t pfx[16] = { 0x20, 0x01, 0x0d, 0xb8, 0, 0x01 };
 
-		capture_add_subnet("eth0", AF_INET6, net, m64);
+		capture_add_subnet("eth0", AF_INET6, net, m64, 0);
 		ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 64),
 		       "the configured /64 should match");
 		ASSERT(!capture_prefix_configured("eth0", AF_INET6, pfx, 48),
@@ -225,7 +239,7 @@ test_ipv6_subnet(void)
 	                        0, 0, 0, 0, 0, 0, 0, 0x01 };
 
 	capture_reset_subnets();
-	capture_add_subnet("eth0", AF_INET6, addr, mask);
+	capture_add_subnet("eth0", AF_INET6, addr, mask, 0);
 
 	ASSERT(capture_is_local("eth0", AF_INET6, ip_in) == 1,
 	       "2001:db8::1 on eth0 should be local");
@@ -325,8 +339,8 @@ test_is_local_any(void)
 	uint8_t ip_bogon[4] = { 10, 0, 0, 1 };
 
 	capture_reset_subnets();
-	capture_add_subnet("eth0", AF_INET, addr1, mask1);
-	capture_add_subnet("eth1", AF_INET, addr2, mask2);
+	capture_add_subnet("eth0", AF_INET, addr1, mask1, 0);
+	capture_add_subnet("eth1", AF_INET, addr2, mask2, 0);
 
 	/* 172.20.0.240 is not local to eth0 but is local to any */
 	ASSERT(capture_is_local("eth0", AF_INET, ip_eth1) == 0,
@@ -371,20 +385,20 @@ test_host_mask(void)
 	capture_reset_learned_subnets();
 
 	/* only a /128 lease: the on-link neighbour is not a bogon */
-	capture_add_subnet("eth0", AF_INET6, lease, m128);
+	capture_add_subnet("eth0", AF_INET6, lease, m128, 0);
 	ASSERT(capture_is_local("eth0", AF_INET6, peer6) == 1,
 	       "neighbour of a /128 lease should be local");
 
 	/* only a /32 address: the on-link gateway is not a bogon */
-	capture_add_subnet("eth0", AF_INET, host, m32);
+	capture_add_subnet("eth0", AF_INET, host, m32, 0);
 	ASSERT(capture_is_local("eth0", AF_INET, gw) == 1,
 	       "gateway of a /32 host should be local");
 
 	/* a /32 alias next to a /24 still counts as local itself, and the
 	 * /24 still makes other addresses foreign */
 	capture_reset_subnets();
-	capture_add_subnet("eth0", AF_INET, net, m24);
-	capture_add_subnet("eth0", AF_INET, vip, m32);
+	capture_add_subnet("eth0", AF_INET, net, m24, 0);
+	capture_add_subnet("eth0", AF_INET, vip, m32, 0);
 	ASSERT(capture_is_local("eth0", AF_INET, vip) == 1,
 	       "a /32 alias should be local");
 	ASSERT(capture_is_local("eth0", AF_INET, foreign) == 0,
@@ -415,7 +429,7 @@ test_prefix_configured(void)
 	memset(m128, 0xff, sizeof(m128));
 	capture_reset_subnets();
 	capture_reset_own_ips();
-	capture_add_subnet("eth0", AF_INET6, lease, m128);
+	capture_add_subnet("eth0", AF_INET6, lease, m128, 0);
 	capture_add_own_ip("eth0", AF_INET6, lease);
 
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 64) == 1,
@@ -430,7 +444,7 @@ test_prefix_configured(void)
 	/* a SLAAC address in 2001:db8:0:2::/64 */
 	capture_reset_subnets();
 	capture_reset_own_ips();
-	capture_add_subnet("eth0", AF_INET6, slaac, m64);
+	capture_add_subnet("eth0", AF_INET6, slaac, m64, 0);
 	capture_add_own_ip("eth0", AF_INET6, slaac);
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, slaac, 64) == 1,
 	       "the /64 of the address should count as configured");
@@ -458,10 +472,10 @@ test_bcast(void)
 	uint8_t l16[4] = { 172, 16, 0, 255 }, b31[4] = { 10, 0, 0, 1 };
 
 	capture_reset_subnets();
-	capture_add_subnet("eth0", AF_INET, a24, m24);
-	capture_add_subnet("eth0", AF_INET, a16, m16);
-	capture_add_subnet("eth0", AF_INET, a31, m31);
-	capture_add_subnet("eth0", AF_INET, a32, m32);
+	capture_add_subnet("eth0", AF_INET, a24, m24, 0);
+	capture_add_subnet("eth0", AF_INET, a16, m16, 0);
+	capture_add_subnet("eth0", AF_INET, a31, m31, 0);
+	capture_add_subnet("eth0", AF_INET, a32, m32, 0);
 
 	ASSERT(capture_is_bcast("eth0", b24) == 1,
 	       "192.0.2.255 should be the broadcast address of the /24");

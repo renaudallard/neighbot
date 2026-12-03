@@ -47,7 +47,8 @@ int  capture_link_up(const char *iface);
 int  capture_is_local_any(int af, const uint8_t *ip);
 int  capture_prefix_configured(const char *iface, int af,
                                const uint8_t *prefix, int prefix_len);
-int  capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac);
+int  capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,
+                          const char *iface);
 int  capture_is_bcast(const char *iface, const uint8_t *ip);
 void capture_add_subnet(const char *iface, int af,
                         const uint8_t *addr, const uint8_t *mask, int upper);

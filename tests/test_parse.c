@@ -52,9 +52,10 @@ capture_prefix_configured(const char *iface, int af, const uint8_t *prefix,
 }
 
 int
-capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac)
+capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,
+    const char *iface)
 {
-	(void)af; (void)ip; (void)mac;
+	(void)af; (void)ip; (void)mac; (void)iface;
 	return 0;
 }
 

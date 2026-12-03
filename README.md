@@ -230,14 +230,16 @@ virtual addresses (keepalived, carp): an address is the host's own when
 one of its interfaces holds it and the station using it has the MAC of one
 of its interfaces, whether that interface is monitored or its frames only
 pass through a monitored one (a macvlan or carp interface, a bridge or
-bond above a monitored port). The same address used by another station on
-the link, as when the host holds it in another routing domain or VRF, is
-probed like any other. The addresses are read again, at most once a
-second, before a probe is scheduled and before a timeout is reported as a
-move, so that one the host has just taken or given back, as a VRRP router
-does with its virtual addresses, counts as it is now. At most 256 of the
-host's addresses and 4096 of its MAC addresses are kept, those of the
-monitored interfaces first, and a full table is logged.
+bond above a monitored port), or, on FreeBSD, a carp virtual MAC for an
+address held on the interface where it is seen, as carp uses it on the
+parent without an interface of its own. The same address used by another
+station on the link, as when the host holds it in another routing domain
+or VRF, is probed like any other. The addresses are read again, at most
+once a second, before a probe is scheduled and before a timeout is
+reported as a move, so that one the host has just taken or given back, as
+a VRRP router does with its virtual addresses, counts as it is now. At
+most 256 of the host's addresses and 4096 of its MAC addresses are kept,
+those of the monitored interfaces first, and a full table is logged.
 
 Disable probing with `-p` for purely passive monitoring.
 

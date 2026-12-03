@@ -785,17 +785,32 @@ capture_add_own_mac(const uint8_t *mac)
  * host holds it in another routing domain, is not the host's.
  */
 static int
-is_own(int af, const uint8_t *ip, const uint8_t *mac)
+is_own(int af, const uint8_t *ip, const uint8_t *mac, const char *iface)
 {
-	int alen = ip_len(af), held = 0;
+	int alen = ip_len(af), held = 0, here = 0;
 
-	for (int i = 0; i < own_ip_count && !held; i++) {
+	for (int i = 0; i < own_ip_count; i++) {
 		if (own_ips[i].af == af &&
-		    memcmp(own_ips[i].ip, ip, alen) == 0)
+		    memcmp(own_ips[i].ip, ip, alen) == 0) {
 			held = 1;
+			here |= strcmp(own_ips[i].iface, iface) == 0;
+		}
 	}
 	if (!held)
 		return 0;
+#if defined(__FreeBSD__)
+	/* a carp virtual MAC (RFC 5798) for an address held on the interface
+	 * where it was seen: FreeBSD carp has no interface of its own, and
+	 * its master answers for the virtual addresses of the parent with a
+	 * MAC no interface lists. Not for one held elsewhere, as an LVS real
+	 * server holds the address of its director on lo. Elsewhere the
+	 * virtual MAC is that of a macvlan or carp interface. */
+	if (here && mac[0] == 0x00 && mac[1] == 0x00 && mac[2] == 0x5e &&
+	    mac[3] == 0x00 && (mac[4] == 0x01 || mac[4] == 0x02))
+		return 1;
+#else
+	(void)here;
+#endif
 	for (int i = 0; i < own_mac_count; i++) {
 		if (memcmp(own_macs[i], mac, 6) == 0)
 			return 1;
@@ -1114,16 +1129,18 @@ capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 }
 
 /*
- * is_own() on the interface addresses read again, at most once a second:
+ * is_own() on the interface addresses read again, at most once a second,
+ * for the station at ip with mac seen on iface:
  * an address the host took since the last periodic refresh, as a VRRP
  * router takes its virtual addresses, is its own before that refresh
  * finds it, and one it gave back at a failback no longer is.
  */
 int
-capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac)
+capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,
+                     const char *iface)
 {
 	refresh_limited();
-	return is_own(af, ip, mac);
+	return is_own(af, ip, mac, iface);
 }
 
 static int

@@ -143,7 +143,11 @@ subnet, as a host filtering by reverse path drops a request from an
 address it has no route to on that link.
 Link-local addresses are excluded from probing, and so are the
 host's own: an address that one of its interfaces holds, monitored or
-not, used by a station with the MAC address of one of its interfaces.
+not, used by a station with the MAC address of one of its interfaces,
+or, on
+.Fx ,
+a carp virtual MAC address for an address held on the interface where
+it is seen, as carp uses it on the parent.
 This flag makes
 .Nm
 purely passive.

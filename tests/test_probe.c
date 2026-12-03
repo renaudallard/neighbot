@@ -46,8 +46,9 @@ int capture_link_up(const char *iface)
 
 static int own_ip;
 
-int capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac)
-{ (void)af; (void)ip; (void)mac; return own_ip; }
+int capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,
+    const char *iface)
+{ (void)af; (void)ip; (void)mac; (void)iface; return own_ip; }
 
 int capture_probe_src(const char *iface, int af, const uint8_t *target,
     uint8_t *src)

@@ -265,7 +265,7 @@ handle_event(int event, int af, const uint8_t *ip, const uint8_t *mac,
 			    others, PROBE_MAX_SLOTS);
 			for (int i = 0; i < n; i++) {
 				if (capture_is_own_fresh(others[i].af,
-				    others[i].ip, mac))
+				    others[i].ip, mac, others[i].iface))
 					continue;
 				/* on a temporary address rotation the older
 				 * temporaries on this link, in this /64 or in

@@ -333,7 +333,8 @@ probe_tick(struct iface *ifaces, int nifaces)
 			    !capture_link_up(p->iface))
 				log_msg("probe: %s on %s cancelled, link down",
 				    ipstr, p->iface);
-			else if (capture_is_own_fresh(p->af, p->ip, p->mac))
+			else if (capture_is_own_fresh(p->af, p->ip, p->mac,
+			    p->iface))
 				log_msg("probe: %s on %s cancelled, an address "
 				    "of this host", ipstr, p->iface);
 			else

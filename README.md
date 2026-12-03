@@ -214,12 +214,16 @@ than a link-local one, or no IPv6 link-local address, still sends from
 | Probe timed out | Device moved to new IP | Log + email |
 | Another MAC answers at the old IP | Device moved, its old IP taken over (also reported as changed) | Log + email |
 | Probe timed out with the link down | Unknown (probes were not delivered) | Log only |
+| Probe timed out for an address the host took since it last read its addresses | Not a move (the host never answers its own probes) | Log only |
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
 since every IPv6 interface has one alongside its global address.
 IPs assigned to the local host's own interfaces are also excluded,
 preventing false "moved" alerts when the host has multiple IPs across
-VLANs or other interfaces.
+VLANs or other interfaces. They are read once a minute, so an address
+the host takes in between, as a VRRP router takes its virtual addresses,
+can be probed; before a timeout is reported as a move, the addresses are
+read again.
 
 Disable probing with `-p` for purely passive monitoring.
 

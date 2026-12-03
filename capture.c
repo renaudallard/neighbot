@@ -837,6 +837,21 @@ capture_link_up(const char *iface)
 	return up;
 }
 
+/* Re-read the interface addresses, at most once a second. Returns 1 when
+ * they were read. */
+static int
+refresh_limited(void)
+{
+	static time_t last;
+	time_t now = mono_now();
+
+	if (mon_ifaces == NULL || now == last)
+		return 0;
+	last = now;
+	capture_refresh_addrs(mon_ifaces, mon_count);
+	return 1;
+}
+
 /*
  * capture_is_local(), but before calling an address foreign re-read the
  * interface addresses, at most once a second: an address added since the
@@ -847,19 +862,23 @@ capture_link_up(const char *iface)
 int
 capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 {
-	static time_t last;
-	time_t now;
-
-	if (capture_is_local(iface, af, ip))
+	if (capture_is_local(iface, af, ip) ||
+	    (refresh_limited() && capture_is_local(iface, af, ip)))
 		return 1;
-	now = mono_now();
-	if (mon_ifaces != NULL && now != last) {
-		last = now;
-		capture_refresh_addrs(mon_ifaces, mon_count);
-		if (capture_is_local(iface, af, ip))
-			return 1;
-	}
 	return onlink_route(iface, af, ip);
+}
+
+/*
+ * capture_is_own_ip(), but re-read the interface addresses first, at most
+ * once a second, when ip is not among them: an address the host took
+ * since the last periodic refresh, as a VRRP router takes its virtual
+ * addresses, is its own before that refresh finds it.
+ */
+int
+capture_is_own_ip_fresh(int af, const uint8_t *ip)
+{
+	return capture_is_own_ip(af, ip) ||
+	    (refresh_limited() && capture_is_own_ip(af, ip));
 }
 
 static int

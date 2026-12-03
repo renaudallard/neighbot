@@ -334,6 +334,9 @@ which case that is also reported as a changed station.
 If the probed interface has no link (or is gone) when the probes time
 out, they could not have been answered, and the probe is cancelled
 instead.
+So is the probe of an address the host has taken since it last read
+its addresses, as a VRRP router takes its virtual ones: the host never
+answers its own probes.
 .El
 .Sh OBSOLETE ADDRESS CLEANUP
 .Nm

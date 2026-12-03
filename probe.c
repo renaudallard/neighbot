@@ -319,17 +319,23 @@ probe_tick(struct iface *ifaces, int nifaces)
 		/* timed out after all attempts. Silence only means the
 		 * address is gone if the probes could reach it: with the
 		 * interface closed or its link down they were dropped
-		 * without an error, so cancel instead of reporting a move */
+		 * without an error, so cancel instead of reporting a move.
+		 * The host never answers the probes it sends itself, so
+		 * cancel too for an address it took since its addresses
+		 * were last read, as a VRRP router takes its virtual ones */
 		if (p->tries >= PROBE_MAX_TRIES &&
 		    now - p->last_sent >= PROBE_TIMEOUT) {
-			if (find_iface(ifaces, nifaces, p->iface) == NULL ||
-			    !capture_link_up(p->iface)) {
-				char ipstr[INET6_ADDRSTRLEN];
+			char ipstr[INET6_ADDRSTRLEN];
 
-				inet_ntop(p->af, p->ip, ipstr, sizeof(ipstr));
+			inet_ntop(p->af, p->ip, ipstr, sizeof(ipstr));
+			if (find_iface(ifaces, nifaces, p->iface) == NULL ||
+			    !capture_link_up(p->iface))
 				log_msg("probe: %s on %s cancelled, link down",
 				    ipstr, p->iface);
-			} else
+			else if (capture_is_own_ip_fresh(p->af, p->ip))
+				log_msg("probe: %s on %s cancelled, an address "
+				    "of this host", ipstr, p->iface);
+			else
 				handle_moved(p->new_af, p->new_ip,
 				    p->new_iface, p->mac, p->af, p->ip,
 				    p->iface);

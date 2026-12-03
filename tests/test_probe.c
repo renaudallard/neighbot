@@ -20,9 +20,34 @@ struct config          cfg;
 volatile sig_atomic_t  quit;
 volatile sig_atomic_t  save;
 
+/* the monotonic clock as probe.c sees it, moved by hand */
+static time_t fake_now = 1000;
+
+int
+clock_gettime(clockid_t id, struct timespec *ts)
+{
+	(void)id;
+	ts->tv_sec = fake_now;
+	ts->tv_nsec = 0;
+	return 0;
+}
+
+/* probes go nowhere */
+int
+pcap_inject(pcap_t *p, const void *buf, size_t size)
+{
+	(void)p; (void)buf;
+	return (int)size;
+}
+
 /* stubs for symbols referenced by probe.c */
 int capture_link_up(const char *iface)
 { (void)iface; return 1; }
+
+static int own_ip;
+
+int capture_is_own_ip_fresh(int af, const uint8_t *ip)
+{ (void)af; (void)ip; return own_ip; }
 
 int capture_probe_src(const char *iface, int af, const uint8_t *target,
     uint8_t *src)
@@ -329,6 +354,45 @@ test_probe_mark_seen(void)
 	return 0;
 }
 
+/* An address that no longer answers its probes has moved, unless the
+ * host took it itself since it last read its addresses: the host never
+ * answers the probes it sends. */
+static int
+test_probe_own_address(void)
+{
+	uint8_t ip[4] = { 192, 168, 1, 50 };
+	uint8_t new_ip[4] = { 192, 168, 1, 51 };
+	uint8_t mac[6] = { 0x00, 0x00, 0x5e, 0x00, 0x01, 0x01 };
+	struct iface ifp;
+
+	memset(&ifp, 0, sizeof(ifp));
+	snprintf(ifp.name, sizeof(ifp.name), "eth0");
+	ifp.handle = pcap_open_dead(DLT_EN10MB, 65535);
+	ASSERT(ifp.handle != NULL, "pcap_open_dead failed");
+
+	for (int own = 0; own < 2; own++) {
+		probe_reset();
+		moved_calls = 0;
+		own_ip = own;
+		probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0",
+		    "eth0");
+		/* each try, then the timeout of the last one */
+		for (int i = 0; i <= PROBE_MAX_TRIES; i++) {
+			probe_tick(&ifp, 1);
+			fake_now += PROBE_TIMEOUT;
+		}
+		ASSERT(moved_calls == !own, own ?
+		    "an address of the host should not be reported as moved" :
+		    "an unanswered probe should report a move");
+	}
+
+	own_ip = 0;
+	pcap_close(ifp.handle);
+	probe_reset();
+	printf("  probe_own_address: ok\n");
+	return 0;
+}
+
 int
 main(void)
 {
@@ -345,6 +409,7 @@ main(void)
 	rc |= test_build_ndp_ns_src();
 	rc |= test_probe_schedule();
 	rc |= test_probe_mark_seen();
+	rc |= test_probe_own_address();
 
 	db_free();
 

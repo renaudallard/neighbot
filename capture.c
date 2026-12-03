@@ -535,7 +535,8 @@ fill_local_subnets(struct iface *ifaces, int count)
 				name = lower;
 			}
 
-			if (subnet_count >= MAX_SUBNETS) {
+			if (capture_add_subnet(name, af, addr, mask,
+			    upper) < 0) {
 				if (!full_warned)
 					log_msg("subnet table full (%d), some "
 					    "local subnets not tracked",
@@ -543,23 +544,19 @@ fill_local_subnets(struct iface *ifaces, int count)
 				full_warned = 1;
 				break;
 			}
-
-			capture_add_subnet(name, af, addr, mask, upper);
 		}
 	}
 
 	freeifaddrs(ifap);
 }
 
-void
+/* Returns -1 when the table is full and the subnet is not in it. */
+int
 capture_add_subnet(const char *iface, int af,
                    const uint8_t *addr, const uint8_t *mask, int upper)
 {
 	int alen = ip_len(af);
 	struct subnet *s;
-
-	if (subnet_count >= MAX_SUBNETS)
-		return;
 
 	/* one entry a subnet: a host can hold hundreds of addresses in one,
 	 * which would fill the table. One of iface itself also stands for
@@ -573,8 +570,10 @@ capture_add_subnet(const char *iface, int af,
 		    (memcmp(s->mask, mask, alen) == 0 ||
 		    (af == AF_INET && is_host_mask(af, mask))) &&
 		    net_match(af, addr, s->addr, s->mask))
-			return;
+			return 0;
 	}
+	if (subnet_count >= MAX_SUBNETS)
+		return -1;
 
 	s = &subnets[subnet_count];
 	snprintf(s->iface, sizeof(s->iface), "%s", iface);
@@ -585,6 +584,7 @@ capture_add_subnet(const char *iface, int af,
 	memcpy(s->mask, mask, alen);
 	s->upper = upper;
 	subnet_count++;
+	return 0;
 }
 
 void

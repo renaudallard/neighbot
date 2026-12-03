@@ -624,6 +624,20 @@ test_subnet_dedup(void)
 	       "a subnet after many addresses in another should be local");
 	capture_reset_subnets();
 
+	/* a full table refuses a new subnet, not one already in it */
+	for (int i = 0; i < 256; i++) {
+		uint8_t n[4] = { 10, 1, (uint8_t)i, 0 };
+
+		ASSERT(capture_add_subnet("eth0", AF_INET, n, m24, 0) == 0,
+		       "a subnet should fit in the table");
+	}
+	a[0] = 10; a[1] = 1; a[2] = 7; a[3] = 2;
+	ASSERT(capture_add_subnet("eth0", AF_INET, a, m24, 0) == 0,
+	       "a subnet already in a full table is not refused");
+	ASSERT(capture_add_subnet("eth0", AF_INET, other, m24, 0) < 0,
+	       "a new subnet is refused by a full table");
+	capture_reset_subnets();
+
 	/* nor do host addresses inside a subnet of the interface */
 	capture_add_subnet("eth0", AF_INET, a, m16, 0);
 	for (int i = 0; i < 300; i++) {

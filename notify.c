@@ -318,9 +318,14 @@ notify_report_close(FILE *fp)
 		log_err("notify: waitpid: %s", strerror(errno));
 		return -1;
 	}
-	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+	if (WIFSIGNALED(status)) {
+		log_err("notify: sendmail killed by signal %d",
+		    WTERMSIG(status));
+		return -1;
+	}
+	if (WEXITSTATUS(status) != 0) {
 		log_err("notify: sendmail exited with status %d",
-		    WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+		    WEXITSTATUS(status));
 		return -1;
 	}
 	return 0;

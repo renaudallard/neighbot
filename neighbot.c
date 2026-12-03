@@ -260,13 +260,20 @@ main(int argc, char *argv[])
 			break;
 		}
 		case 'f':
+			/* an empty path would save through ".tmp" in the
+			 * current directory */
+			if (optarg[0] == '\0') {
+				fprintf(stderr, "invalid database file\n");
+				return 1;
+			}
 			cfg.dbfile = optarg;
 			break;
 		case 'i':
 			cfg.iface = optarg;
 			break;
 		case 'm':
-			if (strchr(optarg, '\n') || strchr(optarg, '\r')) {
+			if (optarg[0] == '\0' || strchr(optarg, '\n') ||
+			    strchr(optarg, '\r')) {
 				fprintf(stderr, "invalid mailto address\n");
 				return 1;
 			}

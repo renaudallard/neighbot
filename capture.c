@@ -332,6 +332,16 @@ is_monitored(const struct iface *ifaces, int count, const char *name)
 	return 0;
 }
 
+/* The answers of monitored_lower() since the addresses were last read: a
+ * host can hold thousands of addresses on one interface, and asking the
+ * kernel about it for each would cost as many system calls. */
+static struct {
+	char name[IF_NAMESIZE];
+	char lower[IF_NAMESIZE];
+	int  found;
+} lowers[MAX_IFACES];
+static int lower_count;
+
 /*
  * Whether name, an interface that is not monitored, is a macvlan or carp
  * interface on a monitored one, written into lower. Such interfaces are
@@ -343,21 +353,36 @@ static int
 monitored_lower(const struct iface *ifaces, int count, const char *name,
                 char lower[IF_NAMESIZE])
 {
+	int found = 0;
+
+	for (int i = 0; i < lower_count; i++) {
+		if (strcmp(lowers[i].name, name) == 0) {
+			memcpy(lower, lowers[i].lower, IF_NAMESIZE);
+			return lowers[i].found;
+		}
+	}
+	memset(lower, 0, IF_NAMESIZE);
 #if defined(__linux__)
-	return macvlan_lower(name, lower) &&
+	found = macvlan_lower(name, lower) &&
 	    is_monitored(ifaces, count, lower);
 #elif defined(__OpenBSD__)
 	for (int i = 0; i < carp_count; i++) {
 		if (strcmp(carps[i].name, name) == 0) {
 			strlcpy(lower, carps[i].parent, IF_NAMESIZE);
-			return is_monitored(ifaces, count, lower);
+			found = is_monitored(ifaces, count, lower);
+			break;
 		}
 	}
-	return 0;
 #else
-	(void)ifaces; (void)count; (void)name; (void)lower;
-	return 0;
+	(void)ifaces; (void)count;
 #endif
+	if (lower_count < MAX_IFACES) {
+		snprintf(lowers[lower_count].name, IF_NAMESIZE, "%s", name);
+		memcpy(lowers[lower_count].lower, lower, IF_NAMESIZE);
+		lowers[lower_count].found = found;
+		lower_count++;
+	}
+	return found;
 }
 
 /* The family, address and netmask of ifa. Returns 0 for one that is not
@@ -1492,6 +1517,7 @@ capture_open_all(struct iface *ifaces, int max)
 void
 capture_refresh_addrs(struct iface *ifaces, int count)
 {
+	lower_count = 0;
 	fill_local_macs(ifaces, count);
 	fill_local_subnets(ifaces, count);
 	fill_local_ips(ifaces, count);

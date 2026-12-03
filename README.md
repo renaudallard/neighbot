@@ -221,10 +221,12 @@ than a link-local one, or no IPv6 link-local address, still sends from
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
 since every IPv6 interface has one alongside its global address.
-IPs assigned to the local host's own interfaces, monitored or not, are
-also excluded, preventing false "moved" alerts when the host has multiple
-IPs across VLANs or other interfaces, or virtual addresses on a skipped
-macvlan or carp interface. They are read once a minute, so an address
+IPs assigned to the host's monitored interfaces, or to a skipped macvlan
+or carp interface on one, are also excluded, preventing false "moved"
+alerts when the host has multiple IPs across VLANs or other interfaces, or
+virtual addresses (keepalived, carp). Those of other interfaces are not:
+in another routing domain or VRF, the same address can be another
+station's on the monitored link. They are read once a minute, so an address
 the host takes in between, as a VRRP router takes its virtual addresses,
 can be probed; before a timeout is reported as a move, the addresses are
 read again.

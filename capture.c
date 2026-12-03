@@ -486,15 +486,16 @@ fill_local_ips(struct iface *ifaces, int count)
 	/* The IPv6 link-local addresses of the monitored interfaces go in
 	 * first: probes are sent from them, and getifaddrs() may list
 	 * hundreds of IPv4 addresses before any IPv6 one. Then their other
-	 * addresses, and last those of the other interfaces: frames from a
-	 * skipped macvlan or carp interface, or one left out by -i, can
-	 * reach a monitored one, and the host never answers a probe of an
-	 * address of its own. Link-local addresses of other links are
-	 * never probed. */
+	 * addresses, and last those of a macvlan or carp interface on one,
+	 * whose frames it captures, as the host never answers a probe of an
+	 * address of its own. Not those of other interfaces, which may be
+	 * in another routing domain, where the address is another
+	 * station's, nor link-local ones, of another link. */
 	for (int pass = 0; pass < 3; pass++) {
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 			int af, ll, want;
 			const uint8_t *addr;
+			char lower[IF_NAMESIZE];
 
 			if (!ifa->ifa_addr)
 				continue;
@@ -514,11 +515,14 @@ fill_local_ips(struct iface *ifaces, int count)
 			ll = (af == AF_INET6 && IS_LINKLOCAL6(addr));
 			if (is_monitored(ifaces, count, ifa->ifa_name))
 				want = ll ? 0 : 1;
-			else if (ll || (af == AF_INET && IS_LINKLOCAL4(addr)))
-				continue;
 			else
 				want = 2;
 			if (want != pass)
+				continue;
+			if (want == 2 && (ll ||
+			    (af == AF_INET && IS_LINKLOCAL4(addr)) ||
+			    !monitored_lower(ifaces, count, ifa->ifa_name,
+			    lower)))
 				continue;
 
 			if (own_ip_count >= MAX_LOCAL_IPS) {

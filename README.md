@@ -137,8 +137,9 @@ doas pkg_add -D unsigned ./neighbot-*.tgz              # OpenBSD
 The `.deb` enables and starts the service on install. The `.rpm` installs
 the unit but leaves it disabled (`sudo systemctl enable --now neighbot`).
 The `.apk` ships no init script, and on OpenBSD use `rcctl enable neighbot`.
-The OpenBSD rc script reads vendor names from the file of the `mac-vendor`
-package (`doas pkg_add mac-vendor`); without it, alerts show no vendor.
+On OpenBSD, vendor names come from the file of the `mac-vendor` package
+(`doas pkg_add mac-vendor`) unless `/var/neighbot/oui.txt` exists; without
+either, alerts show no vendor.
 
 ## Usage
 
@@ -390,7 +391,7 @@ Override flags in `/etc/rc.conf.local`. They replace the script's default
 flags, so keep `-u _neighbot` (`-d` is already part of the rc script):
 
 ```
-neighbot_flags=-u _neighbot -o /usr/local/share/arp-scan/ieee-oui.txt -m admin@example.com
+neighbot_flags=-u _neighbot -m admin@example.com
 ```
 
 </details>
@@ -411,17 +412,20 @@ Two file formats are supported:
 | neighbot | `aa:bb:cc Vendor Name` | `make oui.txt` (`make oui-update` refreshes it) |
 | arp-scan | `AABBCC\tVendor Name` | `mac-vendor` package (`net/arp-scan,-mac`) |
 
-On OpenBSD, install the `mac-vendor` package and point neighbot at
-`/usr/local/share/arp-scan/ieee-oui.txt`.
+Without `-o`, neighbot reads `/var/neighbot/oui.txt` if it can, else
+`/usr/local/share/arp-scan/ieee-oui.txt`, so on OpenBSD installing the
+`mac-vendor` package is enough.
 
 To keep the bundled format current, add a daily job to `/etc/crontab`
 (one line). It runs as the user neighbot drops to (`nobody` by default),
 which owns `/var/neighbot`, so root never writes into a directory an
 unprivileged user controls, and the file is only replaced by a complete
-download. The OpenBSD rc script reads the `mac-vendor` file instead, which
-`pkg_add -u` keeps current; if you point it at `/var/neighbot/oui.txt`,
-run the job as `_neighbot`, the user of the rc script, as `nobody` cannot
-enter the directory there:
+download. The OpenBSD package installs no `/var/neighbot/oui.txt`, so
+the `mac-vendor` file is read, which `pkg_add -u` keeps current; `make
+install` does put one there, which is then read first: remove it to use
+the `mac-vendor` file, or keep it current with the job run as
+`_neighbot`, the user of the rc script, as `nobody` cannot enter the
+directory there:
 
 ```
 0 3 * * * nobody cd /var/neighbot && curl -fsSL -o oui.raw https://standards-oui.ieee.org/oui/oui.txt && awk '/\(hex\)/ { gsub(/-/,":",$1); v=""; for(i=3;i<=NF;i++) v=v(i>3?" ":"")$i; print tolower($1)" "v }' oui.raw > oui.new && test -s oui.new && mv oui.new oui.txt; rm -f oui.raw oui.new

@@ -1,7 +1,7 @@
 #!/bin/ksh
 
 daemon="/usr/local/sbin/neighbot -d"
-daemon_flags="-u _neighbot -o /usr/local/share/arp-scan/ieee-oui.txt"
+daemon_flags="-u _neighbot"
 
 . /etc/rc.d/rc.subr
 

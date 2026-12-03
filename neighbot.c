@@ -108,6 +108,21 @@ usage(void)
 	exit(1);
 }
 
+/* The OUI file given with -o, else the default one if it can be read,
+ * else the file of the OpenBSD mac-vendor package: either may be there,
+ * and neither is needed. */
+static void
+load_oui(void)
+{
+	if (cfg.oui_explicit)
+		oui_load(cfg.ouifile, 1);
+	else if (access(DEFAULT_OUIFILE, R_OK) != 0 &&
+	    access(OPENBSD_OUIFILE, R_OK) == 0)
+		oui_load(OPENBSD_OUIFILE, 0);
+	else
+		oui_load(DEFAULT_OUIFILE, 0);
+}
+
 static void
 cleanup(struct iface *ifaces, int nifaces)
 {
@@ -320,12 +335,7 @@ main(int argc, char *argv[])
 			db_free();
 			return 1;
 		}
-		if (cfg.oui_explicit)
-			oui_load(cfg.ouifile, 1);
-		else if (access(DEFAULT_OUIFILE, R_OK) == 0)
-			oui_load(DEFAULT_OUIFILE, 0);
-		else
-			oui_load(OPENBSD_OUIFILE, 0);
+		load_oui();
 
 #ifdef __OpenBSD__
 		tzset();
@@ -408,7 +418,7 @@ main(int argc, char *argv[])
 		db_free();
 		return 1;
 	}
-	oui_load(cfg.ouifile, cfg.oui_explicit);
+	load_oui();
 
 	nifaces = capture_open_all(ifaces, MAX_IFACES);
 	if (nifaces <= 0) {

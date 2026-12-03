@@ -123,7 +123,14 @@ and the arp-scan format
 .Pq AABBCC<tab>Vendor
 are supported.
 Default:
-.Pa /var/neighbot/oui.txt .
+.Pa /var/neighbot/oui.txt
+if readable, else
+.Pa /usr/local/share/arp-scan/ieee-oui.txt ,
+the file of the
+.Ox
+mac-vendor package.
+If none can be loaded, vendor names show as
+.Ql <unknown> .
 .It Fl p
 Disable active probing.
 By default, when a known MAC address appears at a new IP,
@@ -185,17 +192,6 @@ which ends it unless it catches the signal, as Exim does.
 When combined with
 .Fl q ,
 the report is always printed to stdout.
-.Pp
-The OUI vendor database is the file given by
-.Fl o ;
-without
-.Fl o ,
-it is
-.Pa /var/neighbot/oui.txt
-if readable, else
-.Pa /usr/local/share/arp-scan/ieee-oui.txt .
-If it cannot be loaded, vendor names show as
-.Ql <unknown> .
 .It Fl s Ar sendmail
 Path to the sendmail-compatible mail program used for notifications.
 Default:

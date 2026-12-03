@@ -4,7 +4,5 @@
 @newuser _neighbot:904:_neighbot::neighbot daemon:/var/empty:/sbin/nologin
 @cwd /usr/local
 sbin/neighbot
-man/man8/neighbot.8
-@cwd /etc/rc.d
-@mode 0755
-neighbot
+@man man/man8/neighbot.8
+@rcscript /etc/rc.d/neighbot

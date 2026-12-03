@@ -274,6 +274,29 @@ capture_reset_learned_subnets(void)
 	memset(learned, 0, sizeof(learned));
 }
 
+/*
+ * The name of the interface of ifa, cut out of buf when needed. On Linux
+ * an IPv4 address comes with its label for a name, as eth0:1 for an
+ * alias, and the secondary addresses of a renamed interface are labelled
+ * name:2 and so on; an interface name never holds a colon.
+ */
+static const char *
+ifa_ifname(const struct ifaddrs *ifa, char buf[IF_NAMESIZE])
+{
+#if defined(__linux__)
+	const char *colon = strchr(ifa->ifa_name, ':');
+
+	if (colon != NULL && colon - ifa->ifa_name < IF_NAMESIZE) {
+		memcpy(buf, ifa->ifa_name, (size_t)(colon - ifa->ifa_name));
+		buf[colon - ifa->ifa_name] = '\0';
+		return buf;
+	}
+#else
+	(void)buf;
+#endif
+	return ifa->ifa_name;
+}
+
 /* Whether ifa is the link-layer entry of an interface with a 6-byte
  * address, copied into mac. */
 static int
@@ -428,13 +451,14 @@ fill_local_subnets(struct iface *ifaces, int count)
 	 * of a macvlan or carp interface on one, which count for that one */
 	for (int upper = 0; upper < 2; upper++) {
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-			const char *name = ifa->ifa_name;
+			const char *name;
 			const uint8_t *addr, *mask;
-			char lower[IF_NAMESIZE];
+			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
 			int af;
 
 			if (!ifa_subnet(ifa, &af, &addr, &mask))
 				continue;
+			name = ifa_ifname(ifa, buf);
 
 			/* skip link-local subnets: link-local sources are
 			 * accepted before any subnet check, so such an entry
@@ -537,7 +561,8 @@ fill_local_ips(struct iface *ifaces, int count)
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 			int af, ll, want;
 			const uint8_t *addr;
-			char lower[IF_NAMESIZE];
+			const char *name;
+			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
 			uint8_t mac[6] = { 0 };
 
 			if (!ifa->ifa_addr)
@@ -556,14 +581,15 @@ fill_local_ips(struct iface *ifaces, int count)
 				continue;
 			}
 			ll = (af == AF_INET6 && IS_LINKLOCAL6(addr));
-			if (is_monitored(ifaces, count, ifa->ifa_name))
+			name = ifa_ifname(ifa, buf);
+			if (is_monitored(ifaces, count, name))
 				want = ll ? 0 : 1;
 			else if (pass < 2 || ll ||
 			    (af == AF_INET && IS_LINKLOCAL4(addr)))
 				continue;
 			else
-				want = monitored_lower(ifaces, count,
-				    ifa->ifa_name, lower) ? 2 : 3;
+				want = monitored_lower(ifaces, count, name,
+				    lower) ? 2 : 3;
 			if (want != pass)
 				continue;
 
@@ -578,11 +604,11 @@ fill_local_ips(struct iface *ifaces, int count)
 			}
 
 			for (l = ifap; l; l = l->ifa_next) {
-				if (strcmp(l->ifa_name, ifa->ifa_name) == 0 &&
+				if (strcmp(l->ifa_name, name) == 0 &&
 				    link_mac(l, mac))
 					break;
 			}
-			capture_add_own_ip(ifa->ifa_name, af, addr, mac);
+			capture_add_own_ip(name, af, addr, mac);
 		}
 	}
 
@@ -1169,6 +1195,7 @@ filter_assigned_parents(char parents[][32], int count)
 
 	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 		const uint8_t *ip;
+		char buf[IF_NAMESIZE];
 
 		if (!ifa->ifa_addr)
 			continue;
@@ -1190,7 +1217,7 @@ filter_assigned_parents(char parents[][32], int count)
 		}
 
 		for (int i = 0; i < count; i++) {
-			if (strcmp(parents[i], ifa->ifa_name) == 0)
+			if (strcmp(parents[i], ifa_ifname(ifa, buf)) == 0)
 				assigned[i] = 1;
 		}
 	}

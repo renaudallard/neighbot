@@ -4,6 +4,9 @@
  * the reapers drop.  Designed to run under valgrind for leak checking.
  */
 
+/* the checks call the functions under test: keep them in any build */
+#undef NDEBUG
+
 #include <arpa/inet.h>
 #include <assert.h>
 #include <signal.h>

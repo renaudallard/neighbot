@@ -218,8 +218,10 @@ done:
 
 	if (oui_count > 0)
 		qsort(oui_db, oui_count, sizeof(*oui_db), oui_cmp);
-
-	log_msg("loaded %d OUI entries from %s", oui_count, path);
+	if (oui_count == 0 && named)
+		oui_fail(named, path, "no vendor names in it");
+	else
+		log_msg("loaded %d OUI entries from %s", oui_count, path);
 	return oui_count;
 }
 

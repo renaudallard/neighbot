@@ -401,7 +401,8 @@ The OUI vendor database is optional and installed by `make install` to
 `/var/neighbot/oui.txt`. It is loaded once at startup. If the file is not
 found, a warning is logged and neighbot continues without vendor names; a
 file given with `-o` that cannot be used (missing, a symbolic link, not a
-regular file) is reported as an error, which a report (`-r`) also prints.
+regular file, or holding no vendor names) is reported as an error, which a
+report (`-r`) also prints.
 
 Two file formats are supported:
 

@@ -11,8 +11,10 @@ on:
         description: "Existing release tag to attach rebuilt assets to"
         required: true
 
+# only publish writes, so the build jobs, which run third-party actions
+# and distribution images, get a token that cannot change the repository
 permissions:
-  contents: write
+  contents: read
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -1287,6 +1289,8 @@ jobs:
     name: Upload Release Assets
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs:
       - resolve-tag
       - detect-versions

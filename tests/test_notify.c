@@ -4,6 +4,7 @@
  * Designed to run under valgrind for leak checking.
  */
 
+#include <sys/stat.h>
 #include <sys/types.h>
 
 #include <errno.h>
@@ -173,6 +174,58 @@ test_reap_at_cap(void)
 	return 0;
 }
 
+#define SM_STUB "tmp/test_notify_sendmail"
+#define SM_OUT  "tmp/test_notify_sigign"
+
+/* sendmail does not inherit the SIGPIPE that neighbot ignores: an ignored
+ * signal stays ignored across exec */
+static int
+test_sendmail_sigpipe(void)
+{
+	unsigned long long ign = 0;
+	char line[128];
+	FILE *fp;
+	int found = 0;
+
+	if (access("/proc/self/status", R_OK) != 0) {
+		printf("  sendmail SIGPIPE: skipped, no /proc\n");
+		return 0;
+	}
+	mkdir("tmp", 0755);
+	fp = fopen(SM_STUB, "w");
+	ASSERT(fp != NULL, "cannot write the sendmail stub");
+	fprintf(fp, "#!/bin/sh\ncat > /dev/null\n"
+	    "grep -e SigIgn /proc/self/status > %s\n", SM_OUT);
+	fclose(fp);
+	ASSERT(chmod(SM_STUB, 0755) == 0, "chmod");
+	unlink(SM_OUT);
+
+	cfg.sendmail = SM_STUB;
+	cfg.mailto = "root";
+	signal(SIGPIPE, SIG_IGN);
+	fflush(stdout);
+	fp = notify_report_open("test");
+	ASSERT(fp != NULL, "notify_report_open failed");
+	fputs("body\n", fp);
+	ASSERT(notify_report_close(fp) == 0, "the sendmail stub failed");
+	signal(SIGPIPE, SIG_DFL);
+
+	fp = fopen(SM_OUT, "r");
+	ASSERT(fp != NULL, "the sendmail stub wrote nothing");
+	if (fgets(line, sizeof(line), fp) != NULL &&
+	    sscanf(line, "SigIgn: %llx", &ign) == 1)
+		found = 1;
+	fclose(fp);
+	unlink(SM_OUT);
+	unlink(SM_STUB);
+	ASSERT(found, "no SigIgn line from the sendmail stub");
+	ASSERT((ign & (1ULL << (SIGPIPE - 1))) == 0,
+	    "sendmail runs with SIGPIPE ignored");
+
+	printf("  sendmail SIGPIPE: ok\n");
+	return 0;
+}
+
 int
 main(void)
 {
@@ -188,6 +241,7 @@ main(void)
 	signal(SIGCHLD, SIG_DFL);
 	rc |= test_child_count();
 	rc |= test_reap_at_cap();
+	rc |= test_sendmail_sigpipe();
 
 	if (rc == 0)
 		printf("test_notify: all tests passed\n");

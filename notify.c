@@ -270,6 +270,10 @@ notify_report_open(const char *subject)
 
 		close_inherited_fds();
 
+		/* an ignored signal stays ignored across exec: give sendmail
+		 * the default action on SIGPIPE, which neighbot ignores */
+		signal(SIGPIPE, SIG_DFL);
+
 		/* fork() drops a pending alarm but exec keeps one: end a
 		 * sendmail that stalls, in report mode too, unless it
 		 * catches SIGALRM itself */

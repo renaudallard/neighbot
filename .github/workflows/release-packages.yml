@@ -32,17 +32,20 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.sha.outputs.sha }}
     steps:
+      # the input reaches the shell as a variable, never as script text
       - name: Determine tag
         id: tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          tag="${{ inputs.release_tag }}"
-          tag="${tag#v}"
+          tag="${RELEASE_TAG#v}"
           echo "tag=v${tag}" >> "$GITHUB_OUTPUT"
 
       - name: Verify release exists
-        run: gh release view --repo "${{ github.repository }}" "${{ steps.tag.outputs.tag }}"
+        run: gh release view --repo "$GITHUB_REPOSITORY" "$TAG"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
 
       - name: Checkout
         uses: actions/checkout@v5

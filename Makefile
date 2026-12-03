@@ -52,12 +52,15 @@ oui.txt:
 
 # Download to a temporary file and only replace oui.txt with a non-empty
 # result, so a failed download never leaves an empty or partial file.
-# Use curl where installed, else the fetch(1) of FreeBSD or the ftp(1)
-# of OpenBSD and NetBSD, which all fail on an HTTP error.
+# Use curl where installed, else wget, which BusyBox has, else the
+# fetch(1) of FreeBSD or the ftp(1) of OpenBSD and NetBSD, which all
+# fail on an HTTP error.
 _OUIURL = https://standards-oui.ieee.org/oui/oui.txt
 oui-update:
 	if command -v curl >/dev/null 2>&1; then \
 		curl -fsSL -o oui.txt.raw $(_OUIURL); \
+	elif command -v wget >/dev/null 2>&1; then \
+		wget -q -O oui.txt.raw $(_OUIURL); \
 	elif command -v fetch >/dev/null 2>&1; then \
 		fetch -q -o oui.txt.raw $(_OUIURL); \
 	else \

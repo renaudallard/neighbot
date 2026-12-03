@@ -235,7 +235,9 @@ the link, as when the host holds it in another routing domain or VRF, is
 probed like any other. The addresses are read again, at most once a
 second, before a probe is scheduled and before a timeout is reported as a
 move, so that one the host has just taken or given back, as a VRRP router
-does with its virtual addresses, counts as it is now.
+does with its virtual addresses, counts as it is now. At most 256 of the
+host's addresses and 4096 of its MAC addresses are kept, those of the
+monitored interfaces first, and a full table is logged.
 
 Disable probing with `-p` for purely passive monitoring.
 

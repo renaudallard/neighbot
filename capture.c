@@ -81,11 +81,16 @@ struct local_ip {
 	char    iface[32];
 	int     af;
 	uint8_t ip[16];
-	uint8_t mac[6];	/* of iface, zeros when it has none */
 };
 
 static struct local_ip own_ips[MAX_LOCAL_IPS];
 static int own_ip_count;
+
+/* the MAC addresses of the host's interfaces: a container host can have
+ * thousands, and they are only compared for an address the host holds */
+#define MAX_OWN_MACS 4096
+static uint8_t own_macs[MAX_OWN_MACS][6];
+static int own_mac_count;
 
 struct learned_subnet {
 	char    iface[32];
@@ -320,32 +325,6 @@ link_mac(struct ifaddrs *ifa, uint8_t mac[6])
 	return 1;
 }
 
-static void
-fill_local_macs(struct iface *ifaces, int count)
-{
-	struct ifaddrs *ifap, *ifa;
-
-	if (getifaddrs(&ifap) < 0) {
-		log_err("getifaddrs: %s", strerror(errno));
-		return;
-	}
-
-	for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-		uint8_t mac[6];
-
-		if (!link_mac(ifa, mac))
-			continue;
-		for (int i = 0; i < count; i++) {
-			if (strcmp(ifaces[i].name, ifa->ifa_name) == 0) {
-				memcpy(ifaces[i].local_mac, mac, 6);
-				break;
-			}
-		}
-	}
-
-	freeifaddrs(ifap);
-}
-
 /* Whether name is one of the count monitored interfaces. */
 static int
 is_monitored(const struct iface *ifaces, int count, const char *name)
@@ -408,6 +387,79 @@ monitored_lower(const struct iface *ifaces, int count, const char *name,
 	memcpy(lowers[n].lower, lower, IF_NAMESIZE);
 	lowers[n].found = found;
 	return found;
+}
+
+/*
+ * Read the MAC address of each monitored interface, and the MAC addresses
+ * of all the host's interfaces: those of the monitored ones first, then
+ * of a macvlan or carp interface on one, then of the others, as far as
+ * there is room.
+ */
+static void
+fill_local_macs(struct iface *ifaces, int count)
+{
+	struct ifaddrs *ifap, *ifa;
+	static int full_warned;
+
+	if (getifaddrs(&ifap) < 0) {
+		log_err("getifaddrs: %s", strerror(errno));
+		return;
+	}
+	own_mac_count = 0;
+
+	for (int pass = 0, sort = 0; pass < 3; pass++) {
+		/* the others are sorted only when they do not all fit, as
+		 * that asks the kernel about each of them */
+		if (pass == 1) {
+			int others = 0;
+
+			for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
+				uint8_t mac[6];
+
+				if (link_mac(ifa, mac) && !is_monitored(ifaces,
+				    count, ifa->ifa_name))
+					others++;
+			}
+			sort = own_mac_count + others > MAX_OWN_MACS;
+		}
+		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
+			char lower[IF_NAMESIZE];
+			uint8_t mac[6];
+			int i, want;
+
+			if (!link_mac(ifa, mac))
+				continue;
+			for (i = 0; i < count; i++) {
+				if (strcmp(ifaces[i].name, ifa->ifa_name) == 0)
+					break;
+			}
+			if (i < count) {
+				if (pass == 0)
+					memcpy(ifaces[i].local_mac, mac, 6);
+				want = 0;
+			} else if (pass == 0)
+				continue;
+			else if (!sort)
+				want = 1;
+			else if (pass == 2)
+				want = 2;	/* those of pass 1 are known */
+			else
+				want = monitored_lower(ifaces, count,
+				    ifa->ifa_name, lower) ? 1 : 2;
+			if (want != pass)
+				continue;
+			if (own_mac_count >= MAX_OWN_MACS) {
+				if (!full_warned)
+					log_msg("own MAC table full (%d)",
+					    MAX_OWN_MACS);
+				full_warned = 1;
+				break;
+			}
+			capture_add_own_mac(mac);
+		}
+	}
+
+	freeifaddrs(ifap);
 }
 
 /* The family, address and netmask of ifa. Returns 0 for one that is not
@@ -539,7 +591,7 @@ capture_reset_subnets(void)
 static void
 fill_local_ips(struct iface *ifaces, int count)
 {
-	struct ifaddrs *ifap, *ifa, *l;
+	struct ifaddrs *ifap, *ifa;
 	static int full_warned;
 
 	/* keep the current table if the addresses cannot be read */
@@ -563,7 +615,6 @@ fill_local_ips(struct iface *ifaces, int count)
 			const uint8_t *addr;
 			const char *name;
 			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
-			uint8_t mac[6] = { 0 };
 
 			if (!ifa->ifa_addr)
 				continue;
@@ -594,21 +645,15 @@ fill_local_ips(struct iface *ifaces, int count)
 				continue;
 
 			if (own_ip_count >= MAX_LOCAL_IPS) {
-				if (pass < 3 && !full_warned) {
+				if (!full_warned)
 					log_msg("local IP table full (%d), "
 					    "some own IPs not tracked",
 					    MAX_LOCAL_IPS);
-					full_warned = 1;
-				}
+				full_warned = 1;
 				break;
 			}
 
-			for (l = ifap; l; l = l->ifa_next) {
-				if (strcmp(l->ifa_name, name) == 0 &&
-				    link_mac(l, mac))
-					break;
-			}
-			capture_add_own_ip(name, af, addr, mac);
+			capture_add_own_ip(name, af, addr);
 		}
 	}
 
@@ -616,8 +661,7 @@ fill_local_ips(struct iface *ifaces, int count)
 }
 
 void
-capture_add_own_ip(const char *iface, int af, const uint8_t *ip,
-                   const uint8_t *mac)
+capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
 {
 	int alen = ip_len(af);
 	struct local_ip *l;
@@ -630,7 +674,6 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip,
 	l->af = af;
 	memset(l->ip, 0, sizeof(l->ip));
 	memcpy(l->ip, ip, alen);
-	memcpy(l->mac, mac, 6);
 	/* KAME stacks (OpenBSD, NetBSD) return link-local addresses from
 	 * getifaddrs() with the scope id embedded in bytes 2-3; those bytes
 	 * are zero on the wire, so clear them to compare with packets */
@@ -714,6 +757,23 @@ void
 capture_reset_own_ips(void)
 {
 	own_ip_count = 0;
+	own_mac_count = 0;
+}
+
+/* Add mac, the address of one of the host's interfaces, unless known or
+ * zero. */
+void
+capture_add_own_mac(const uint8_t *mac)
+{
+	static const uint8_t none[6];
+
+	if (own_mac_count >= MAX_OWN_MACS || memcmp(mac, none, 6) == 0)
+		return;
+	for (int i = 0; i < own_mac_count; i++) {
+		if (memcmp(own_macs[i], mac, 6) == 0)
+			return;
+	}
+	memcpy(own_macs[own_mac_count++], mac, 6);
 }
 
 /*
@@ -727,17 +787,20 @@ capture_reset_own_ips(void)
 static int
 is_own(int af, const uint8_t *ip, const uint8_t *mac)
 {
-	static const uint8_t none[6];
-	int alen = ip_len(af), held = 0, ours = 0;
+	int alen = ip_len(af), held = 0;
 
-	for (int i = 0; i < own_ip_count; i++) {
+	for (int i = 0; i < own_ip_count && !held; i++) {
 		if (own_ips[i].af == af &&
 		    memcmp(own_ips[i].ip, ip, alen) == 0)
 			held = 1;
-		if (memcmp(own_ips[i].mac, mac, 6) == 0)
-			ours = 1;
 	}
-	return held && ours && memcmp(mac, none, 6) != 0;
+	if (!held)
+		return 0;
+	for (int i = 0; i < own_mac_count; i++) {
+		if (memcmp(own_macs[i], mac, 6) == 0)
+			return 1;
+	}
+	return 0;
 }
 
 /*

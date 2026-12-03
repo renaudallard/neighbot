@@ -121,24 +121,30 @@ cleanup(struct iface *ifaces, int nifaces)
  * Ensure fds 0, 1 and 2 are open before anything else is opened, so a
  * descriptor allocated later (a pcap handle, a pipe) cannot land on a
  * standard fd number and then be clobbered by daemon()'s /dev/null
- * redirect or closed by a child's dup2 cleanup.
+ * redirect or closed by a child's dup2 cleanup. Returns whether stdout
+ * was closed, which a report printed there then fails on.
  */
-static void
+static int
 sanitise_stdfd(void)
 {
+	int closed = 0;
+
 	for (int fd = 0; fd <= 2; fd++) {
 		int n;
 
 		if (fcntl(fd, F_GETFD) != -1 || errno != EBADF)
 			continue;
+		if (fd == STDOUT_FILENO)
+			closed = 1;
 		n = open("/dev/null", O_RDWR);
 		if (n < 0)
-			return;
+			break;
 		if (n != fd) {
 			(void)dup2(n, fd);
 			close(n);
 		}
 	}
+	return closed;
 }
 
 /*
@@ -209,9 +215,9 @@ main(int argc, char *argv[])
 {
 	struct iface ifaces[MAX_IFACES];
 	struct pollfd pfds[MAX_IFACES];
-	int nifaces = 0, ch;
+	int nifaces = 0, ch, stdout_closed;
 
-	sanitise_stdfd();
+	stdout_closed = sanitise_stdfd();
 	reset_signals();
 
 	cfg.dbfile         = DEFAULT_DBFILE;
@@ -333,6 +339,9 @@ main(int argc, char *argv[])
 			} else {
 				rc = 1;
 			}
+		} else if (stdout_closed) {
+			log_err("report: stdout is closed");
+			rc = 1;
 		} else {
 			db_report(stdout);
 			if (fflush(stdout) != 0 || ferror(stdout)) {

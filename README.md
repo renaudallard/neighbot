@@ -210,8 +210,9 @@ looks like (RFC 4862, RFC 5227), and a host that is just bringing up the
 probed address would give it up. An interface with no IPv4 address other
 than a link-local one, or no IPv6 link-local address, still sends from
 `0.0.0.0` or `::`, and so does an IPv4 probe of an address only in the
-subnet of a skipped macvlan or carp interface: a host filtering by reverse
-path drops a request from an address it has no route to on that link.
+subnet of a skipped macvlan or carp interface, unless the interface has an
+address inside that subnet: a host filtering by reverse path drops a
+request from an address it has no route to on that link.
 
 | Outcome | Meaning | Action |
 |---------|---------|--------|

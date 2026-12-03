@@ -646,9 +646,9 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip,
  * iface has no such address. The address of a macvlan or carp interface
  * on iface is never used: sent with the MAC of iface, it would move its
  * neighbours' entry for it to that MAC. A target only in the subnet of
- * such an interface gets zeros too: the addresses of iface are outside
- * it, and a host filtering by reverse path drops a request from one it
- * has no route to on that link.
+ * such an interface gets an address of iface inside that subnet, or else
+ * zeros too: a host filtering by reverse path drops a request from an
+ * address it has no route to on that link.
  */
 int
 capture_probe_src(const char *iface, int af, const uint8_t *target,
@@ -659,7 +659,7 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 
 	memset(src, 0, 16);
 	if (af == AF_INET) {
-		int upper = 0;
+		const struct subnet *up = NULL;
 
 		for (int i = 0; i < subnet_count; i++) {
 			struct subnet *s = &subnets[i];
@@ -669,7 +669,8 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 				continue;
 			match = net_match(af, target, s->addr, s->mask);
 			if (s->upper) {
-				upper |= match;
+				if (match && up == NULL)
+					up = s;
 				continue;
 			}
 			if (match) {
@@ -681,11 +682,20 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 				found = 1;
 			}
 		}
-		if (upper) {
-			memset(src, 0, 16);
-			return 0;
+		if (up == NULL)
+			return found;
+		for (int i = 0; i < subnet_count; i++) {
+			struct subnet *s = &subnets[i];
+
+			if (s->af == AF_INET && !s->upper &&
+			    strcmp(s->iface, iface) == 0 &&
+			    net_match(af, s->addr, up->addr, up->mask)) {
+				memcpy(src, s->addr, alen);
+				return 1;
+			}
 		}
-		return found;
+		memset(src, 0, 16);
+		return 0;
 	}
 
 	for (int i = 0; i < own_ip_count; i++) {

@@ -221,6 +221,21 @@ test_probe_src(void)
 	       memcmp(src, a2, 4) == 0,
 	       "an address of the interface in the target's subnet wins");
 
+	/* an address of the interface inside the upper subnet, though in a
+	 * smaller subnet of its own, has a route back on the link */
+	{
+		uint8_t a25[4] = { 192, 0, 2, 1 };
+		uint8_t m25[4] = { 255, 255, 255, 128 };
+		uint8_t vip[4] = { 192, 0, 2, 50 }, far[4] = { 192, 0, 2, 200 };
+
+		capture_reset_subnets();
+		capture_add_subnet("eth0", AF_INET, a25, m25, 0);
+		capture_add_subnet("eth0", AF_INET, vip, m24, 1);
+		ASSERT(capture_probe_src("eth0", AF_INET, far, src) == 1 &&
+		       memcmp(src, a25, 4) == 0,
+		       "an address in the upper subnet should be the source");
+	}
+
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "no link-local, IPv6 source should be unspecified");
 	capture_add_own_ip("eth0", AF_INET6, g6, nomac);

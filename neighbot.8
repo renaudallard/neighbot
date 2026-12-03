@@ -133,8 +133,9 @@ address detection to a host that is bringing up the probed address.
 An interface with no IPv4 address other than a link-local one, or no
 IPv6 link-local address, sends from the zero address, and so does an
 IPv4 probe of an address only in the subnet of a skipped macvlan device
-or carp interface, as a host filtering by reverse path drops a request
-from an address it has no route to on that link.
+or carp interface, unless the interface has an address inside that
+subnet, as a host filtering by reverse path drops a request from an
+address it has no route to on that link.
 Link-local addresses are excluded from probing, and so are the
 host's own: an address that one of its interfaces holds, monitored or
 not, used by a station with the MAC address of one of its interfaces.

@@ -156,7 +156,8 @@ mac_cap_warn(const uint8_t *mac)
 	if (mac_cap_warned)
 		return;
 	format_mac(mac, macstr, sizeof(macstr));
-	log_msg("db: %d address cap reached for %s, ignoring further",
+	/* an error: addresses go unwatched, or rows of the file unread */
+	log_err("db: %d address cap reached for %s, ignoring further",
 	    MAX_PER_MAC, macstr);
 	mac_cap_warned = 1;
 }

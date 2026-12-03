@@ -177,17 +177,26 @@ test_probe_src(void)
 
 	/* the subnet of a macvlan or carp interface on eth0 is local to
 	 * eth0, but its address is never the source of a probe sent with
-	 * the MAC of eth0 */
+	 * the MAC of eth0, nor is an address of eth0 outside the target's
+	 * subnet: a probe of a target only there comes from 0.0.0.0 */
 	capture_reset_subnets();
 	capture_add_subnet("eth0", AF_INET, a2, m8, 1);
 	ASSERT(capture_is_local("eth0", AF_INET, t1) == 1,
 	       "the subnet of an upper interface should be local");
-	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 0,
+	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 0 &&
+	       src[0] == 0 && src[3] == 0,
 	       "an upper interface's address should not be a probe source");
 	capture_add_subnet("eth0", AF_INET, a1, m24, 0);
-	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
+	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 0 &&
+	       src[0] == 0 && src[3] == 0,
+	       "a target only in an upper subnet should get 0.0.0.0");
+	ASSERT(capture_probe_src("eth0", AF_INET, t2, src) == 1 &&
 	       memcmp(src, a1, 4) == 0,
-	       "the probe source should be an address of the interface");
+	       "another target should get the interface's address");
+	capture_add_subnet("eth0", AF_INET, a2, m8, 0);
+	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
+	       memcmp(src, a2, 4) == 0,
+	       "an address of the interface in the target's subnet wins");
 
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "no link-local, IPv6 source should be unspecified");

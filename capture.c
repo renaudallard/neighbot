@@ -594,7 +594,9 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
  * link-local address of iface. Returns 0 and fills src with zeros when
  * iface has no such address. The address of a macvlan or carp interface
  * on iface is never used: sent with the MAC of iface, it would move its
- * neighbours' entry for it to that MAC.
+ * neighbours' entry for it to that MAC. A target only in the subnet of
+ * such an interface gets zeros too: the addresses of iface are outside
+ * it, and hosts filtering by reverse path drop a request from them.
  */
 int
 capture_probe_src(const char *iface, int af, const uint8_t *target,
@@ -605,20 +607,31 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 
 	memset(src, 0, 16);
 	if (af == AF_INET) {
+		int upper = 0;
+
 		for (int i = 0; i < subnet_count; i++) {
 			struct subnet *s = &subnets[i];
 			int match;
 
-			if (s->af != AF_INET || s->upper ||
-			    strcmp(s->iface, iface) != 0)
+			if (s->af != AF_INET || strcmp(s->iface, iface) != 0)
 				continue;
 			match = net_match(af, target, s->addr, s->mask);
-			if (match || !found) {
+			if (s->upper) {
+				upper |= match;
+				continue;
+			}
+			if (match) {
+				memcpy(src, s->addr, alen);
+				return 1;
+			}
+			if (!found) {
 				memcpy(src, s->addr, alen);
 				found = 1;
 			}
-			if (match)
-				break;
+		}
+		if (upper) {
+			memset(src, 0, 16);
+			return 0;
 		}
 		return found;
 	}

@@ -209,7 +209,9 @@ A zero source address is not used: it is what a duplicate address check
 looks like (RFC 4862, RFC 5227), and a host that is just bringing up the
 probed address would give it up. An interface with no IPv4 address other
 than a link-local one, or no IPv6 link-local address, still sends from
-`0.0.0.0` or `::`.
+`0.0.0.0` or `::`, and so does an IPv4 probe of an address only in the
+subnet of a skipped macvlan or carp interface: hosts filtering by reverse
+path drop a request from an address outside their subnet.
 
 | Outcome | Meaning | Action |
 |---------|---------|--------|

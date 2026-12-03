@@ -76,7 +76,9 @@ so a distribution's own level is kept.
 |----|-----------------------------|
 | Debian / Ubuntu | `apt install libpcap-dev` |
 | Alpine | `apk add libpcap-dev linux-headers` |
-| Fedora / RHEL | `dnf install libpcap-devel` |
+| Fedora | `dnf install libpcap-devel` |
+| Rocky / AlmaLinux | `dnf --enablerepo=crb install libpcap-devel` |
+| RHEL | `dnf --enablerepo=codeready-builder-for-rhel-<version>-<arch>-rpms install libpcap-devel` |
 | FreeBSD / OpenBSD / NetBSD | included in base |
 
 ```sh

@@ -355,7 +355,7 @@ static int
 monitored_lower(const struct iface *ifaces, int count, const char *name,
                 char lower[IF_NAMESIZE])
 {
-	int found = 0;
+	int found = 0, n;
 
 	for (int i = 0; i < lower_count; i++) {
 		if (strcmp(lowers[i].name, name) == 0) {
@@ -378,12 +378,12 @@ monitored_lower(const struct iface *ifaces, int count, const char *name,
 #else
 	(void)ifaces; (void)count;
 #endif
-	if (lower_count < MAX_IFACES) {
-		snprintf(lowers[lower_count].name, IF_NAMESIZE, "%s", name);
-		memcpy(lowers[lower_count].lower, lower, IF_NAMESIZE);
-		lowers[lower_count].found = found;
-		lower_count++;
-	}
+	/* once full, the last entry holds the latest answer: the addresses
+	 * of an interface come one after the other */
+	n = lower_count < MAX_IFACES ? lower_count++ : MAX_IFACES - 1;
+	snprintf(lowers[n].name, IF_NAMESIZE, "%s", name);
+	memcpy(lowers[n].lower, lower, IF_NAMESIZE);
+	lowers[n].found = found;
 	return found;
 }
 

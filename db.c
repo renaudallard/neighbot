@@ -422,13 +422,17 @@ db_load(const char *path)
  * Linux it stops while the host is suspended. The two clocks tick whole
  * seconds at different moments, and time() can lag the precise time by a
  * clock tick, so up to two seconds less is taken as no step. A stamp_mono
- * of 0 marks a time read from the file, which is kept as it is.
+ * of 0 marks a time read from the file, which is kept as it is. A clock
+ * set back to the first seconds of 1970 would place it before the epoch,
+ * where db_load drops the row: it goes to the epoch then.
  */
 static time_t
 placed(time_t stamp, time_t stamp_mono, time_t now, time_t mono)
 {
-	if (stamp_mono != 0 && now - (mono - stamp_mono) < stamp - 2)
-		return now - (mono - stamp_mono);
+	time_t t = now - (mono - stamp_mono);
+
+	if (stamp_mono != 0 && t < stamp - 2)
+		return t > 0 ? t : 0;
 	return stamp;
 }
 

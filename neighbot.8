@@ -1,4 +1,4 @@
-.Dd November 2, 2026
+.Dd December 3, 2026
 .Dt NEIGHBOT 8
 .Os
 .Sh NAME
@@ -396,7 +396,8 @@ One recorded since the start while the clock was ahead goes back with
 the clock when it is set right, so that the entry does not stay in the
 future.
 A first-seen time recorded since the start goes back with the clock
-in the same way, and is never written later than the last-seen one,
+in the same way, though not before 1970, and is never written later
+than the last-seen one,
 though in that repeated hour the two can look reversed.
 A row read with a first-seen time later than its last-seen one, as
 version 0.5.17 could write after the clock was set back, is taken as

@@ -723,6 +723,39 @@ test_clock_suspend(void)
 	unlink(TEST_TMP);
 }
 
+/* A clock set back to the first seconds of 1970 would place a station
+ * seen since the start before the epoch, where db_load drops the row:
+ * it is saved at the epoch instead, and read back. */
+static void
+test_clock_epoch(void)
+{
+	uint8_t ip[4] = { 10, 0, 0, 10 };
+	uint8_t mac[6] = { 0xde, 0xad, 0xbe, 0xef, 0x00, 0x0a };
+	uint8_t old[6];
+	time_t ols;
+	int n;
+
+	db_init();
+	if (db_update(AF_INET, ip, mac, "eth1", old, &ols) != EVENT_NEW) {
+		fprintf(stderr, "FAIL: station not new\n");
+		exit(1);
+	}
+	sleep(3);
+	clock_step = 1 - time(NULL);
+	db_save(TEST_TMP);
+	clock_step = 0;
+	db_free();
+	db_init();
+	n = db_load(TEST_TMP);
+	if (n != 1) {
+		fprintf(stderr, "FAIL: a station saved with the clock set back "
+		    "to 1970 was not read back (loaded %d, want 1)\n", n);
+		exit(1);
+	}
+	db_free();
+	unlink(TEST_TMP);
+}
+
 /* A row whose first_seen is later than its last_seen, as 0.5.17 wrote
  * after the clock was set back, is read as first seen at its last
  * sighting, and a later sighting does not move that. */
@@ -900,6 +933,7 @@ main(void)
 	test_clock_ahead();
 	test_clock_back();
 	test_clock_suspend();
+	test_clock_epoch();
 	test_first_after_last();
 	test_nonexistent();
 	test_oversized_line();

@@ -155,6 +155,8 @@ or, on
 .Fx ,
 a carp virtual MAC address for an address held on the interface where
 it is seen, as carp uses it on the parent.
+At most 256 of the host's addresses and 4096 of its MAC addresses are
+kept, those of the monitored interfaces first; a full table is logged.
 This flag makes
 .Nm
 purely passive.

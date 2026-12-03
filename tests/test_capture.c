@@ -536,7 +536,8 @@ test_bcast(void)
 static int
 test_subnet_dedup(void)
 {
-	uint8_t m24[4] = { 255, 255, 255, 0 };
+	uint8_t m24[4] = { 255, 255, 255, 0 }, m32[4] = { 255, 255, 255, 255 };
+	uint8_t m16[4] = { 255, 255, 0, 0 };
 	uint8_t other[4] = { 172, 16, 0, 1 }, near[4] = { 172, 16, 0, 9 };
 	uint8_t a[4] = { 10, 0, 0, 0 };
 
@@ -548,6 +549,20 @@ test_subnet_dedup(void)
 	capture_add_subnet("eth0", AF_INET, other, m24, 0);
 	ASSERT(capture_is_local("eth0", AF_INET, near) == 1,
 	       "a subnet after many addresses in another should be local");
+	capture_reset_subnets();
+
+	/* nor do host addresses inside a subnet of the interface */
+	capture_add_subnet("eth0", AF_INET, a, m16, 0);
+	for (int i = 0; i < 300; i++) {
+		a[2] = (uint8_t)(i / 250);
+		a[3] = (uint8_t)(i % 250 + 1);
+		capture_add_subnet("eth0", AF_INET, a, m32, i % 2);
+	}
+	capture_add_subnet("eth0", AF_INET, other, m24, 0);
+	ASSERT(capture_is_local("eth0", AF_INET, near) == 1,
+	       "a subnet after many host addresses should be local");
+	ASSERT(capture_is_local("eth0", AF_INET, a) == 1,
+	       "a host address inside a subnet should be local");
 	capture_reset_subnets();
 
 	printf("  subnet_dedup: ok\n");

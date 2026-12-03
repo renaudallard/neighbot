@@ -43,6 +43,7 @@ rm -rf $RPM_BUILD_ROOT
 
 %files
 %defattr(-,root,root,-)
+%license LICENSE
 %{_sbindir}/neighbot
 %doc
 %{_mandir}/man8/neighbot.8.gz

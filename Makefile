@@ -88,15 +88,19 @@ install: $(BIN) oui.txt
 	mv -f $(DESTDIR)/var/.neighbot-oui/oui.txt $(DESTDIR)$(_DBDIR)
 	rmdir $(DESTDIR)/var/.neighbot-oui
 
-# the unit and rc script name /usr/local/sbin; point them at BINDIR
+# The unit and rc script name /usr/local/sbin; point them at BINDIR.
+# Remove what is there first: the redirect and chmod(1) would follow a
+# link, as the one to /dev/null that masks a unit.
 install-systemd: install
 	install -d $(DESTDIR)/etc/systemd/system
+	rm -f $(DESTDIR)/etc/systemd/system/neighbot.service
 	sed 's|/usr/local/sbin/|$(BINDIR)/|' neighbot.service \
 	    > $(DESTDIR)/etc/systemd/system/neighbot.service
 	chmod 644 $(DESTDIR)/etc/systemd/system/neighbot.service
 
 install-rcd: install
 	install -d $(DESTDIR)/etc/rc.d
+	rm -f $(DESTDIR)/etc/rc.d/neighbot
 	sed 's|/usr/local/sbin/|$(BINDIR)/|' neighbot.rc \
 	    > $(DESTDIR)/etc/rc.d/neighbot
 	chmod 755 $(DESTDIR)/etc/rc.d/neighbot

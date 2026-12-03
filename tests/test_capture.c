@@ -218,6 +218,9 @@ test_probe_src(void)
 	capture_add_subnet("eth0", AF_INET, a1, m24, 0);
 	capture_add_subnet("eth0", AF_INET, a2, m8, 0);
 	capture_add_subnet("eth1", AF_INET, a1, m24, 0);
+	capture_add_own_ip("eth0", AF_INET, a1);
+	capture_add_own_ip("eth0", AF_INET, a2);
+	capture_add_own_ip("eth1", AF_INET, a1);
 
 	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
 	       memcmp(src, a2, 4) == 0,
@@ -227,6 +230,31 @@ test_probe_src(void)
 	       "IPv4 source should fall back to the first address");
 	ASSERT(capture_probe_src("eth2", AF_INET, t1, src) == 0,
 	       "no IPv4 address on eth2");
+
+	/* the fallback is the first address in the kernel's order, a /32
+	 * primary too, wherever the subnet table holds it */
+	{
+		uint8_t pri[4] = { 203, 0, 113, 10 };
+		uint8_t m32[4] = { 255, 255, 255, 255 };
+
+		capture_reset_subnets();
+		capture_reset_own_ips();
+		capture_add_subnet("eth0", AF_INET, a2, m8, 0);
+		capture_add_subnet("eth0", AF_INET, pri, m32, 0);
+		capture_add_own_ip("eth0", AF_INET, pri);
+		capture_add_own_ip("eth0", AF_INET, a2);
+		ASSERT(capture_probe_src("eth0", AF_INET, t2, src) == 1 &&
+		       memcmp(src, pri, 4) == 0,
+		       "the fallback should be the first address of eth0");
+		capture_reset_subnets();
+		capture_reset_own_ips();
+		capture_add_subnet("eth0", AF_INET, a1, m24, 0);
+		capture_add_subnet("eth0", AF_INET, a2, m8, 0);
+		capture_add_subnet("eth1", AF_INET, a1, m24, 0);
+		capture_add_own_ip("eth0", AF_INET, a1);
+		capture_add_own_ip("eth0", AF_INET, a2);
+		capture_add_own_ip("eth1", AF_INET, a1);
+	}
 
 	/* the subnet of a macvlan or carp interface on eth0 is local to
 	 * eth0, but its address is never the source of a probe sent with

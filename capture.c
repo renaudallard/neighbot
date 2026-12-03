@@ -500,15 +500,20 @@ fill_local_subnets(struct iface *ifaces, int count)
 	subnet_count = 0;
 
 	/* the subnets of the monitored interfaces go in first, then those
-	 * of a macvlan or carp interface on one, which count for that one */
-	for (int upper = 0; upper < 2; upper++) {
+	 * of a macvlan or carp interface on one, which count for that one,
+	 * and only then their host addresses, /32 or /128, which can be
+	 * hundreds of virtual addresses */
+	for (int pass = 0; pass < 4; pass++) {
+		int upper = pass & 1, hosts = pass >> 1;
+
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
 			const char *name;
 			const uint8_t *addr, *mask;
 			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
 			int af;
 
-			if (!ifa_subnet(ifa, &af, &addr, &mask))
+			if (!ifa_subnet(ifa, &af, &addr, &mask) ||
+			    is_host_mask(af, mask) != hosts)
 				continue;
 			name = ifa_ifname(ifa, buf);
 
@@ -720,13 +725,32 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 				memcpy(src, s->addr, alen);
 				return 1;
 			}
-			if (!found) {
-				memcpy(src, s->addr, alen);
-				found = 1;
-			}
 		}
-		if (up == NULL)
+		/* in no subnet of iface, as behind an on-link route: the first
+		 * address of iface that getifaddrs() lists, usually its primary
+		 * one, else, with the table of addresses full, its first one
+		 * in a subnet */
+		if (up == NULL) {
+			for (int i = 0; i < own_ip_count && !found; i++) {
+				struct local_ip *l = &own_ips[i];
+
+				if (l->af == AF_INET && !IS_LINKLOCAL4(l->ip) &&
+				    strcmp(l->iface, iface) == 0) {
+					memcpy(src, l->ip, alen);
+					found = 1;
+				}
+			}
+			for (int i = 0; i < subnet_count && !found; i++) {
+				struct subnet *s = &subnets[i];
+
+				if (s->af == AF_INET && !s->upper &&
+				    strcmp(s->iface, iface) == 0) {
+					memcpy(src, s->addr, alen);
+					found = 1;
+				}
+			}
 			return found;
+		}
 		for (int i = 0; i < subnet_count; i++) {
 			struct subnet *s = &subnets[i];
 

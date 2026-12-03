@@ -98,13 +98,15 @@ capture_add_learned_subnet(const char *iface, int af,
 }
 
 int probe_schedule_calls;
+int probe_slots_full;
 
-void probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
+int probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
     int new_af, const uint8_t *new_ip, const char *new_iface,
     const char *iface)
 { (void)af; (void)ip; (void)mac; (void)new_af; (void)new_ip;
   (void)new_iface; (void)iface;
-  probe_schedule_calls++; }
+  probe_schedule_calls++;
+  return !probe_slots_full; }
 
 void probe_mark_seen(int af, const uint8_t *ip, const uint8_t *mac,
     const char *iface)
@@ -932,6 +934,30 @@ test_temp_rotation_probes(void)
 		fprintf(stderr, "FAIL: temp rotation scheduled %d probes, "
 		    "want 1 (not the ULA temporary)\n",
 		    probe_schedule_calls);
+		exit(1);
+	}
+	cfg.probe = saved_probe;
+}
+
+/* once no probe slot is left, the other addresses of the MAC are not
+ * offered one by one, each logging that no slot is free */
+static void
+test_probe_slots_full(void)
+{
+	const uint8_t mac[6] = { 0x02, 0, 0, 0, 0, 0x0e };
+	int saved_probe = cfg.probe;
+
+	cfg.probe = 1;
+	feed_na(mac, "2001:db8:6::0:ff:fe00:e");
+	feed_na(mac, "2001:db8:7::0:ff:fe00:e");
+	feed_na(mac, "2001:db8:8::0:ff:fe00:e");
+	probe_slots_full = 1;
+	probe_schedule_calls = 0;
+	feed_na(mac, "2001:db8:9::0:ff:fe00:e");
+	probe_slots_full = 0;
+	if (probe_schedule_calls != 1) {
+		fprintf(stderr, "FAIL: %d probes offered with no slot free, "
+		    "want 1\n", probe_schedule_calls);
 		exit(1);
 	}
 	cfg.probe = saved_probe;
@@ -2262,6 +2288,7 @@ main(void)
 	test_linklocal_two_links();
 	test_storm_alert_dropped();
 	test_temp_rotation_probes();
+	test_probe_slots_full();
 	test_known_not_bogon();
 	test_snap_truncated();
 	test_jumbo_frame();

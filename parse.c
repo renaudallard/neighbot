@@ -279,8 +279,11 @@ handle_event(int event, int af, const uint8_t *ip, const uint8_t *mac,
 				    strcmp(others[i].iface, iface) == 0 &&
 				    !is_eui64(others[i].ip, mac))
 					continue;
-				probe_schedule(others[i].af, others[i].ip,
-				    mac, af, ip, iface, others[i].iface);
+				/* with no slot left, none of the others can
+				 * be probed either */
+				if (!probe_schedule(others[i].af, others[i].ip,
+				    mac, af, ip, iface, others[i].iface))
+					break;
 			}
 		}
 	} else if (event == EVENT_CHANGED) {

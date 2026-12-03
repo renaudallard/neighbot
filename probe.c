@@ -170,7 +170,7 @@ build_ndp_ns(uint8_t *buf, size_t buflen, const uint8_t *src_mac,
 	return (int)(54 + icmplen);
 }
 
-void
+int
 probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
                int new_af, const uint8_t *new_ip, const char *new_iface,
                const char *iface)
@@ -185,7 +185,7 @@ probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
 		    memcmp(probes[i].ip, ip, ilen) == 0 &&
 		    memcmp(probes[i].mac, mac, 6) == 0 &&
 		    strcmp(probes[i].iface, iface) == 0)
-			return;
+			return 1;
 	}
 
 	for (int i = 0; i < PROBE_MAX_SLOTS; i++) {
@@ -216,10 +216,11 @@ probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
 			log_msg("probe: scheduled for %s on %s",
 			    ipstr, iface);
 		}
-		return;
+		return 1;
 	}
 
 	log_err("probe: no free slots");
+	return 0;
 }
 
 /* Record traffic from ip/mac seen on iface. The same address may be in

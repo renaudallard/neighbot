@@ -69,11 +69,11 @@ capture_add_learned_subnet(const char *iface, int af,
 	return 0;
 }
 
-void probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
+int probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
     int new_af, const uint8_t *new_ip, const char *new_iface,
     const char *iface)
 { (void)af; (void)ip; (void)mac; (void)new_af; (void)new_ip;
-  (void)new_iface; (void)iface; }
+  (void)new_iface; (void)iface; return 1; }
 
 void probe_mark_seen(int af, const uint8_t *ip, const uint8_t *mac,
     const char *iface)

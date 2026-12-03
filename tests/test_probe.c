@@ -282,10 +282,12 @@ test_probe_schedule(void)
 	probe_reset();
 
 	/* schedule one probe */
-	probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0", "eth0");
+	ASSERT(probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0",
+	    "eth0") == 1, "a probe should be scheduled");
 
 	/* duplicate should be silently ignored (no crash, no second slot) */
-	probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0", "eth0");
+	ASSERT(probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0",
+	    "eth0") == 1, "a duplicate probe should count as scheduled");
 
 	/* fill all remaining slots */
 	for (int i = 1; i < PROBE_MAX_SLOTS; i++) {
@@ -297,8 +299,8 @@ test_probe_schedule(void)
 	/* 33rd should fail (logged as "no free slots") but not crash */
 	{
 		uint8_t ip3[4] = { 10, 1, 0, 1 };
-		probe_schedule(AF_INET, ip3, mac, AF_INET, new_ip, "eth0",
-		    "eth0");
+		ASSERT(probe_schedule(AF_INET, ip3, mac, AF_INET, new_ip,
+		    "eth0", "eth0") == 0, "no slot should be left");
 	}
 
 	probe_reset();

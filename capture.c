@@ -618,7 +618,8 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip,
  * on iface is never used: sent with the MAC of iface, it would move its
  * neighbours' entry for it to that MAC. A target only in the subnet of
  * such an interface gets zeros too: the addresses of iface are outside
- * it, and hosts filtering by reverse path drop a request from them.
+ * it, and a host filtering by reverse path drops a request from one it
+ * has no route to on that link.
  */
 int
 capture_probe_src(const char *iface, int af, const uint8_t *target,

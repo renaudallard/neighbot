@@ -154,7 +154,7 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 | `-o ouifile` | OUI vendor database file (default: `/var/neighbot/oui.txt`) |
 | `-p` | Disable active probing (passive only) |
 | `-q` | Quiet mode. No email notifications, events are still logged |
-| `-r` | Report mode. Print database summary to stdout (or email with `-m`; a `sendmail` still running after two minutes gets `SIGALRM`, which ends it unless it catches the signal, as Exim does), then exit |
+| `-r` | Report mode. Print database summary to stdout (or email with `-m`; a `sendmail` still running after two minutes gets `SIGALRM`, which ends it unless it catches the signal, as Exim does), then exit. Only errors go to stderr, so a report run from cron produces no other output |
 | `-s sendmail` | Path to sendmail-compatible MTA (default: `/usr/sbin/sendmail`) |
 | `-u user` | Drop privileges to this user after opening pcap handles (default: `nobody`) |
 | `-V` | Print the version number and exit |

@@ -158,6 +158,9 @@ Report mode.
 Load the database and print a summary of all known neighbors to
 stdout, grouped by interface and MAC address.
 No packet capture, privilege drop, or daemon setup is performed.
+Only errors are written to stderr, so a report run from
+.Xr cron 8
+produces no other output.
 .Pp
 When combined with
 .Fl m ,

@@ -297,6 +297,7 @@ main(int argc, char *argv[])
 		usage();
 
 	if (cfg.report) {
+		log_errors_only();
 		db_init();
 		if (db_load(cfg.dbfile) < 0) {
 			db_free();

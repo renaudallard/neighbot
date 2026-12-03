@@ -32,6 +32,7 @@
 
 static int use_syslog;
 static int err_stderr;
+static int errors_only;
 
 /* Log to syslog with syslog_mode, else to stderr. With stderr_errors,
  * errors also go to stderr, so a daemon that fails before detaching
@@ -45,11 +46,21 @@ log_init(const char *name, int syslog_mode, int stderr_errors)
 		openlog(name, LOG_PID | LOG_NDELAY, LOG_DAEMON);
 }
 
+/* Drop every message but errors, as for a report, which cron would
+ * otherwise mail with the lines saying what was loaded. */
+void
+log_errors_only(void)
+{
+	errors_only = 1;
+}
+
 void
 log_msg(const char *fmt, ...)
 {
 	va_list ap;
 
+	if (errors_only)
+		return;
 	va_start(ap, fmt);
 	if (use_syslog) {
 		vsyslog(LOG_INFO, fmt, ap);

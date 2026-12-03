@@ -1260,7 +1260,7 @@ capture_open_all(struct iface *ifaces, int max)
 		nparents = filter_assigned_parents(vlan_parents, nparents);
 	}
 
-	for (dev = alldevs; dev && count < max; dev = dev->next) {
+	for (dev = alldevs; dev; dev = dev->next) {
 		pcap_t *p;
 		struct bpf_program bpf;
 		int dlt, promisc;
@@ -1454,6 +1454,15 @@ capture_open_all(struct iface *ifaces, int max)
 		unsigned index = if_nametoindex(dev->name);
 #endif
 
+		/* past the sources that are not network interfaces, which
+		 * libpcap lists last, only a usable one tells the limit */
+		if (count == max) {
+			log_msg("interface limit (%d) reached, remaining "
+			    "interfaces not monitored", max);
+			pcap_close(p);
+			break;
+		}
+
 		snprintf(ifaces[count].name, sizeof(ifaces[count].name),
 		         "%s", dev->name);
 		ifaces[count].index = index;
@@ -1465,10 +1474,6 @@ capture_open_all(struct iface *ifaces, int max)
 		log_msg("monitoring %s", dev->name);
 		count++;
 	}
-
-	if (dev != NULL)
-		log_msg("interface limit (%d) reached, remaining interfaces "
-		    "not monitored", max);
 
 	pcap_freealldevs(alldevs);
 	mon_ifaces = ifaces;

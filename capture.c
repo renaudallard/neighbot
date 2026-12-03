@@ -478,6 +478,18 @@ capture_add_subnet(const char *iface, int af,
 	if (subnet_count >= MAX_SUBNETS)
 		return;
 
+	/* one entry a subnet: a host can hold hundreds of addresses in one,
+	 * which would fill the table. One of iface itself also stands for
+	 * that of a macvlan or carp interface on it. */
+	for (int i = 0; i < subnet_count; i++) {
+		s = &subnets[i];
+		if (s->af == af && (!s->upper || upper) &&
+		    strcmp(s->iface, iface) == 0 &&
+		    memcmp(s->mask, mask, alen) == 0 &&
+		    net_match(af, addr, s->addr, s->mask))
+			return;
+	}
+
 	s = &subnets[subnet_count];
 	snprintf(s->iface, sizeof(s->iface), "%s", iface);
 	s->af = af;

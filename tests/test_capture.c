@@ -508,6 +508,29 @@ test_bcast(void)
 	return 0;
 }
 
+/* hundreds of addresses in one subnet, as many virtual addresses, take
+ * one entry, and leave room for the other subnets */
+static int
+test_subnet_dedup(void)
+{
+	uint8_t m24[4] = { 255, 255, 255, 0 };
+	uint8_t other[4] = { 172, 16, 0, 1 }, near[4] = { 172, 16, 0, 9 };
+	uint8_t a[4] = { 10, 0, 0, 0 };
+
+	capture_reset_subnets();
+	for (int i = 0; i < 300; i++) {
+		a[3] = (uint8_t)(i % 250 + 1);
+		capture_add_subnet("eth0", AF_INET, a, m24, i % 2);
+	}
+	capture_add_subnet("eth0", AF_INET, other, m24, 0);
+	ASSERT(capture_is_local("eth0", AF_INET, near) == 1,
+	       "a subnet after many addresses in another should be local");
+	capture_reset_subnets();
+
+	printf("  subnet_dedup: ok\n");
+	return 0;
+}
+
 #if defined(__linux__)
 
 #define VLAN_TMP "tmp/test_vlan_parents.tmp"
@@ -622,6 +645,7 @@ main(void)
 	rc |= test_host_mask();
 	rc |= test_prefix_configured();
 	rc |= test_bcast();
+	rc |= test_subnet_dedup();
 
 #if defined(__linux__)
 	rc |= test_vlan_parents_basic();

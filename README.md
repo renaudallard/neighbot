@@ -393,6 +393,9 @@ a station) or the vether of a bridge, on FreeBSD the bridge or its member.
 On NetBSD use `-i` with the member that leads to the network, together with
 `-p`, as live stations are reported as moved otherwise.
 
+On Proxmox VE the firewall bridges of the guests (`fwbr...`) are monitored
+too, so each station is reported once more per guest: use `-i vmbr0`.
+
 <details>
 <summary><b>Linux (systemd)</b></summary>
 

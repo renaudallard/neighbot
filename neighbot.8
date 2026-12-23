@@ -144,6 +144,10 @@ use
 with the member that leads to the network, together with
 .Fl p ,
 as live stations are reported as moved otherwise.
+On Proxmox VE the firewall bridges of the guests (fwbr...) are monitored
+too, so each station is reported once more per guest: use
+.Fl i
+with vmbr0.
 Use
 .Fl i
 to explicitly monitor a trunk interface, a port of a bridge, bond, team or

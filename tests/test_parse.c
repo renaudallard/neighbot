@@ -342,7 +342,7 @@ test_ndp_na(void)
 	pkt[38] = 0xff; pkt[39] = 0x02;
 	pkt[53] = 0x01;
 
-	/* ICMPv6 NA: type=136, code=0, cksum=0 (ignored by parser) */
+	/* ICMPv6 NA: type=136, code=0, cksum set by feed() */
 	pkt[54] = 136;
 	/* flags: O=1, no S flag as it goes to a multicast address */
 	pkt[58] = 0x20;
@@ -1379,7 +1379,7 @@ test_na_many_ext_headers(void)
 static void
 test_nd_payload_length(void)
 {
-	uint8_t pkt[86], known[86];
+	uint8_t pkt[86], known[94];
 	uint8_t eth[6] = { 0x02, 0, 0, 0, 0, 0x48 };
 	uint8_t fake[6] = { 0x02, 0, 0, 0, 0, 0x66 };
 	uint8_t tgt[16];
@@ -1401,12 +1401,23 @@ test_nd_payload_length(void)
 
 	/* the station is known at eth when the NA with the trailer comes */
 	build_na(known, tgt, eth);
-	feed(known, sizeof(known));
+	feed(known, 86);
 	feed(pkt, sizeof(pkt));
 	if (!db_known(AF_INET6, tgt, eth, "test0") ||
 	    db_known(AF_INET6, tgt, fake, "test0")) {
 		fprintf(stderr, "FAIL: option after the IPv6 payload was "
 		    "used\n");
+		exit(1);
+	}
+
+	/* bytes after the payload do not matter to the checksum */
+	tgt[15] = 0x4c;                          /* target 2001:db8:9::4c */
+	build_na(known, tgt, eth);
+	memset(known + 86, 0xa5, 8);
+	feed(known, sizeof(known));
+	if (!db_known(AF_INET6, tgt, eth, "test0")) {
+		fprintf(stderr, "FAIL: NA with bytes after its payload was "
+		    "ignored\n");
 		exit(1);
 	}
 

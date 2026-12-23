@@ -294,8 +294,8 @@ test_probe_schedule(void)
 	/* fill all remaining slots */
 	for (int i = 1; i < PROBE_MAX_SLOTS; i++) {
 		uint8_t ip2[4] = { 10, 0, 0, (uint8_t)i };
-		probe_schedule(AF_INET, ip2, mac, AF_INET, new_ip, "eth0",
-		    "eth0");
+		ASSERT(probe_schedule(AF_INET, ip2, mac, AF_INET, new_ip,
+		    "eth0", "eth0") == 1, "the duplicate took a slot");
 	}
 
 	/* 33rd should fail (logged as "no free slots") but not crash */

@@ -35,14 +35,20 @@ test_linklocal(void)
 	uint8_t ll4[4] = { 169, 254, 1, 1 };
 	uint8_t ll6[16] = { 0xfe, 0x80, 0, 0, 0, 0, 0, 0,
 	                     0, 0, 0, 0, 0, 0, 0, 0x01 };
+	uint8_t net4[4] = { 192, 168, 1, 0 }, mask4[4] = { 255, 255, 255, 0 };
+	uint8_t net6[16] = { 0x20, 0x01, 0x0d, 0xb8 };
+	uint8_t mask6[16] = { 255, 255, 255, 255, 255, 255, 255, 255 };
 
+	/* every address is local when no subnet of its family is known */
 	capture_reset_subnets();
+	capture_add_subnet("eth0", AF_INET, net4, mask4, 0);
+	capture_add_subnet("eth0", AF_INET6, net6, mask6, 0);
 
-	/* link-local IPv4 is always local, no subnets needed */
+	/* link-local IPv4 is always local, without a subnet for it */
 	ASSERT(capture_is_local("eth0", AF_INET, ll4) == 1,
 	       "169.254.1.1 should be local");
 
-	/* link-local IPv6 is always local, no subnets needed */
+	/* link-local IPv6 is always local, without a subnet for it */
 	ASSERT(capture_is_local("eth0", AF_INET6, ll6) == 1,
 	       "fe80::1 should be local");
 

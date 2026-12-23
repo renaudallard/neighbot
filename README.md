@@ -99,13 +99,14 @@ make oui-update            # re-download oui.txt (then make install)
 
 Installs to `/usr/local/sbin` by default, with the manual page under
 `PREFIX/share/man` (`PREFIX/man` on OpenBSD and NetBSD, where `man` looks
-for it). Override with `PREFIX`, `BINDIR` or `MANDIR`. The database
-directory is always `/var/neighbot`; use `-f` and `-o` to keep the files
-elsewhere:
+for it). Override with `PREFIX`, `BINDIR` or `MANDIR`:
 
 ```sh
 sudo make PREFIX=/usr install
 ```
+
+The database directory is always `/var/neighbot`; use `-f` and `-o` to
+keep the files elsewhere.
 
 Uninstall, after `sudo systemctl disable --now neighbot` (or `rcctl stop
 neighbot` and `rcctl disable neighbot` on OpenBSD) if the service was enabled,
@@ -114,6 +115,9 @@ since `make uninstall` only removes files:
 ```sh
 sudo make uninstall
 ```
+
+Give it the same `PREFIX`, `BINDIR` or `MANDIR` as the install. The
+database in `/var/neighbot` is left in place.
 
 ### Pre-built packages
 

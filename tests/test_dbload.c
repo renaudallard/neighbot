@@ -5,6 +5,7 @@
  * Designed to run under valgrind for leak checking.
  */
 
+#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -20,6 +21,25 @@
 struct config          cfg;
 volatile sig_atomic_t  quit;
 volatile sig_atomic_t  save;
+
+/* instead of log.c, which is not linked: the last error */
+static char last_err[512];
+
+void
+log_msg(const char *fmt, ...)
+{
+	(void)fmt;
+}
+
+void
+log_err(const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(last_err, sizeof(last_err), fmt, ap);
+	va_end(ap);
+}
 
 #define TEST_TMP  "tmp/test_dbload.tmp"
 #define TEST_TMP2 "tmp/test_dbload2.tmp"
@@ -130,19 +150,32 @@ test_empty_file(void)
 	unlink(TEST_TMP);
 }
 
+/* rows that cannot be read are skipped, and counted in the log: the next
+ * save drops them from the file */
 static void
 test_malformed(void)
 {
+	const char *want = "db_load: 3 malformed rows in " TEST_TMP " skipped";
+	int n;
+
 	write_file(TEST_TMP,
 	    "not,a,valid,line\n"
 	    "\n"
 	    "# comment\n"
 	    "192.168.1.1,ZZZZ,eth0,bad,bad\n"
+	    "192.168.1.2,aa:bb:cc:dd:ee:ff,eth0,"
+	    "2026-01-01 00:00:00,2026-01-02 00:00:00\n"
 	    "192.168.1.1,aa:bb:cc:dd:ee:ff,eth0,"
 	    "2026-01-01T00:00:00,2026-01-02T00:00:00\n");
 
+	last_err[0] = '\0';
 	db_init();
-	db_load(TEST_TMP);
+	n = db_load(TEST_TMP);
+	if (n != 1 || strcmp(last_err, want) != 0) {
+		fprintf(stderr, "FAIL: %d rows loaded, want 1, and '%s' "
+		    "logged\n", n, last_err);
+		exit(1);
+	}
 	db_free();
 	unlink(TEST_TMP);
 }

@@ -227,7 +227,7 @@ db_load(const char *path)
 {
 	FILE *fp;
 	char line[512];
-	int count = 0;
+	int count = 0, bad = 0;
 
 	/* Open without following a final-component symlink and reject
 	 * non-regular files. The DB directory is owned by the unprivileged
@@ -307,20 +307,20 @@ db_load(const char *path)
 		    ipstr, macstr, iface, first_str, last_str,
 		    prevmacstr);
 		if (nf < 5)
-			continue;
+			goto malformed;
 
 		/* the file is writable by the unprivileged run user; skip an
 		 * interface name that is not printable ASCII rather than
 		 * print terminal escapes in a report or an alert */
 		if (has_nonprint(iface))
-			continue;
+			goto malformed;
 
 		if (inet_pton(AF_INET, ipstr, ip) == 1)
 			af = AF_INET;
 		else if (inet_pton(AF_INET6, ipstr, ip) == 1)
 			af = AF_INET6;
 		else
-			continue;
+			goto malformed;
 
 		/* skip duplicates */
 		ilen = ip_len(af);
@@ -338,7 +338,7 @@ db_load(const char *path)
 
 		uint8_t mac[6];
 		if (parse_mac(macstr, mac) < 0)
-			continue;
+			goto malformed;
 
 		/* a file saved before the per-MAC cap existed may hold
 		 * more; keep the in-memory chains bounded */
@@ -357,19 +357,19 @@ db_load(const char *path)
 		memset(&tm, 0, sizeof(tm));
 		tm.tm_isdst = -1;
 		if (!strptime(first_str, "%Y-%m-%dT%H:%M:%S", &tm))
-			continue;
+			goto malformed;
 		first_seen = mktime(&tm);
 		memset(&tm, 0, sizeof(tm));
 		tm.tm_isdst = -1;
 		if (!strptime(last_str, "%Y-%m-%dT%H:%M:%S", &tm))
-			continue;
+			goto malformed;
 		last_seen = mktime(&tm);
 
 		/* a time before the epoch, or one mktime() cannot represent
 		 * (-1), would make later "now - last_seen" overflow where
 		 * time_t is 32 bits; neighbot never writes such a row */
 		if (first_seen < 0 || last_seen < 0)
-			continue;
+			goto malformed;
 		/* a station first seen after its last sighting, as 0.5.17
 		 * wrote after the clock was set back, or as a time in the
 		 * hour repeated at the DST change reads back: it was first
@@ -403,6 +403,9 @@ db_load(const char *path)
 		mac_link(e);
 		entry_count++;
 		count++;
+		continue;
+malformed:
+		bad++;
 	}
 
 	/* a read error must not look like end of file, or the partial
@@ -414,6 +417,10 @@ db_load(const char *path)
 	}
 
 	fclose(fp);
+	/* the next save drops them from the file */
+	if (bad > 0)
+		log_err("db_load: %d malformed row%s in %s skipped", bad,
+		    bad == 1 ? "" : "s", path);
 	log_msg("loaded %d entries from %s", count, path);
 	return count;
 }

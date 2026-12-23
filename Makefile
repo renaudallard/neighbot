@@ -143,9 +143,10 @@ test: tests/test_parse tests/test_dbload tests/test_dbexpire tests/test_ouiload 
 tests/test_parse: tests/test_parse.c tests/nd_cksum.h parse.c db.c oui.c log.c
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_parse.c parse.c db.c oui.c log.c $(LDFLAGS) $(_LIBS)
 
-# test_dbload.c includes db.c, to see its static hash functions
-tests/test_dbload: tests/test_dbload.c db.c oui.c log.c
-	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_dbload.c oui.c log.c $(LDFLAGS) $(_LIBS)
+# test_dbload.c includes db.c, to see its static hash functions, and has
+# its own log functions
+tests/test_dbload: tests/test_dbload.c db.c oui.c
+	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_dbload.c oui.c $(LDFLAGS) $(_LIBS)
 
 tests/test_dbexpire: tests/test_dbexpire.c db.c oui.c log.c
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_dbexpire.c db.c oui.c log.c $(LDFLAGS) $(_LIBS)

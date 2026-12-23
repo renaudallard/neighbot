@@ -475,7 +475,9 @@ as first seen at its last sighting. The `prev_mac` field stores the
 previous MAC address for flip-flop detection. Old database files without
 this field are loaded without errors. Fields are not quoted, so interfaces
 whose name contains a comma or a non-printable character are not
-monitored.
+monitored. Rows that cannot be read, as after an edit by hand, are skipped:
+their number is logged as an error, which a report prints too, and the next
+save drops them from the file.
 
 Saves are atomic (write to temp file + rename). The file is written after
 each event, at least once an hour while last-seen times change, on

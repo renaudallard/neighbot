@@ -453,6 +453,9 @@ The
 .Ar prev_mac
 field stores the previous MAC address for flip-flop detection.
 Old database files without this field are loaded without errors.
+Rows that cannot be read, as after an edit by hand, are skipped: their
+number is logged as an error, which a report prints too, and the next
+save drops them from the file.
 .Pp
 Each entry is identified by the combination of interface and address, so
 the same address seen on two monitored interfaces is tracked as two

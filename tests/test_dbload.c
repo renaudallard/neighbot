@@ -926,6 +926,124 @@ test_dirty(void)
 	unlink(TEST_TMP2);
 }
 
+/* The columns of a changed station, the mode of the file, a list that does
+ * not fit its buffer, and a MAC seen again after its entries expired. */
+static void
+test_saved_content(void)
+{
+	static const char *const want[] = { "de:ad:be:ef:00:08", "eth1",
+	    "2026-06-15T10:30:00", "2026-06-15T12:", "de:ad:be:ef:00:07\n" };
+	uint8_t ip[4] = { 10, 0, 0, 7 }, ip6[16] = { 0x20, 0x01 };
+	uint8_t a[6] = { 0xde, 0xad, 0xbe, 0xef, 0x00, 0x07 };
+	uint8_t b[6] = { 0xde, 0xad, 0xbe, 0xef, 0x00, 0x08 };
+	uint8_t old[6];
+	char got[64], buf[80];
+	struct stat st;
+	mode_t mask;
+	time_t ols;
+	int n;
+
+	write_file(TEST_TMP, "10.0.0.7,de:ad:be:ef:00:07,eth1,"
+	    "2026-06-15T10:30:00,2026-06-15T11:00:00,00:00:00:00:00:00\n");
+	db_init();
+	db_load(TEST_TMP);
+	if (db_update(AF_INET, ip, b, "eth1", old, &ols) != EVENT_CHANGED) {
+		fprintf(stderr, "FAIL: a new MAC is not a change\n");
+		exit(1);
+	}
+	mask = umask(0);
+	db_save(TEST_TMP2);
+	umask(mask);
+	for (int i = 1; i <= 5; i++) {
+		saved_field(TEST_TMP2, "10.0.0.7", i, got, sizeof(got));
+		/* last_seen is now, in the hour after noon */
+		if (strncmp(got, want[i - 1], strlen(want[i - 1])) != 0) {
+			fprintf(stderr, "FAIL: column %d is %s, not %s\n",
+			    i + 1, got, want[i - 1]);
+			exit(1);
+		}
+	}
+	if (stat(TEST_TMP2, &st) != 0 || (st.st_mode & 0777) != 0640) {
+		fprintf(stderr, "FAIL: database file mode is not 0640\n");
+		exit(1);
+	}
+	if (db_update(AF_INET, ip, a, "eth1", old, &ols) != EVENT_FLIPFLOP) {
+		fprintf(stderr, "FAIL: the MAC before is no flip-flop\n");
+		exit(1);
+	}
+
+	/* 20 addresses, a buffer for a few: the rest of it stays as it is */
+	for (n = 1; n <= 20; n++) {
+		ip6[15] = (uint8_t)n;
+		db_update(AF_INET6, ip6, a, "eth1", old, &ols);
+	}
+	memset(buf, 'x', sizeof(buf));
+	db_other_ips(a, AF_INET, ip, buf, 64);
+	if (memchr(buf, '\0', 64) == NULL || buf[64] != 'x' ||
+	    buf[sizeof(buf) - 1] != 'x') {
+		fprintf(stderr, "FAIL: other addresses overran the buffer\n");
+		exit(1);
+	}
+
+	/* an expired entry leaves the MAC index too, or the next address of
+	 * that MAC walks over freed memory, which valgrind tells */
+	clock_step = 400 * 24 * 3600;
+	n = db_expire(24 * 3600);
+	clock_step = 0;
+	if (n != 21 || db_update(AF_INET, ip, a, "eth1", old, &ols) !=
+	    EVENT_NEW) {
+		fprintf(stderr, "FAIL: %d entries expired, not 21\n", n);
+		exit(1);
+	}
+	db_free();
+	unlink(TEST_TMP);
+	unlink(TEST_TMP2);
+}
+
+/* the report lists the stations by interface, with their vendor */
+static void
+test_report(void)
+{
+	static const char *const want[] = {
+	    "=== eth0 ===\n\n  de:ad:be:00:00:01 (Example)\n        10.0.0.9 ",
+	    " first 2026-06-15 10:30    last 2026-06-15 11:00\n",
+	    "\n=== eth1 ===\n\n  02:00:00:00:00:02 (<unknown>)\n" };
+	const char *p;
+	char got[1024];
+	FILE *fp;
+
+	write_file(TEST_TMP, "de:ad:be Example\n");
+	oui_load(TEST_TMP, 1);
+	write_file(TEST_TMP,
+	    "10.0.0.9,02:00:00:00:00:02,eth1,"
+	    "2026-06-15T10:00:00,2026-06-15T11:30:00,00:00:00:00:00:00\n"
+	    "10.0.0.9,de:ad:be:00:00:01,eth0,"
+	    "2026-06-15T10:30:00,2026-06-15T11:00:00,00:00:00:00:00:00\n");
+	db_init();
+	db_load(TEST_TMP);
+	fp = fopen(TEST_TMP, "w+");
+	if (fp == NULL) {
+		perror("fopen " TEST_TMP);
+		exit(1);
+	}
+	db_report(fp);
+	rewind(fp);
+	got[fread(got, 1, sizeof(got) - 1, fp)] = '\0';
+	fclose(fp);
+	p = got;
+	for (int i = 0; i < 3; i++) {
+		p = strstr(p, want[i]);
+		if (p == NULL) {
+			fprintf(stderr, "FAIL: no '%s' in the report\n%s",
+			    want[i], got);
+			exit(1);
+		}
+	}
+	db_free();
+	oui_free();
+	unlink(TEST_TMP);
+}
+
 /* A save that cannot write its file says which one and why, whether a row
  * or the rest of the buffer fails, and leaves the old file as it is. */
 static void
@@ -1089,6 +1207,8 @@ main(void)
 	test_clock_suspend();
 	test_clock_epoch();
 	test_first_after_last();
+	test_saved_content();
+	test_report();
 	test_save_error();
 	test_nonexistent();
 	test_oversized_line();

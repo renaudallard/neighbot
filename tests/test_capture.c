@@ -113,8 +113,8 @@ test_own_ip(void)
 	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0, "eth0") == 0,
 	       "no own MACs, should not match");
 
-	capture_add_own_ip("eth0", AF_INET, ip4);
-	capture_add_own_ip("br0", AF_INET6, ip6);
+	capture_add_own_ip("eth0", AF_INET, ip4, 0);
+	capture_add_own_ip("br0", AF_INET6, ip6, 0);
 	capture_add_own_mac(mac0);
 	capture_add_own_mac(mac1);
 
@@ -197,9 +197,9 @@ test_probe_src(void)
 	capture_add_subnet("eth0", AF_INET, a1, m24, 0);
 	capture_add_subnet("eth0", AF_INET, a2, m8, 0);
 	capture_add_subnet("eth1", AF_INET, a1, m24, 0);
-	capture_add_own_ip("eth0", AF_INET, a1);
-	capture_add_own_ip("eth0", AF_INET, a2);
-	capture_add_own_ip("eth1", AF_INET, a1);
+	capture_add_own_ip("eth0", AF_INET, a1, 0);
+	capture_add_own_ip("eth0", AF_INET, a2, 0);
+	capture_add_own_ip("eth1", AF_INET, a1, 0);
 
 	ASSERT(capture_probe_src("eth0", AF_INET, t1, src) == 1 &&
 	       memcmp(src, a2, 4) == 0,
@@ -220,8 +220,8 @@ test_probe_src(void)
 		capture_reset_own_ips();
 		capture_add_subnet("eth0", AF_INET, a2, m8, 0);
 		capture_add_subnet("eth0", AF_INET, pri, m32, 0);
-		capture_add_own_ip("eth0", AF_INET, pri);
-		capture_add_own_ip("eth0", AF_INET, a2);
+		capture_add_own_ip("eth0", AF_INET, pri, 0);
+		capture_add_own_ip("eth0", AF_INET, a2, 0);
 		ASSERT(capture_probe_src("eth0", AF_INET, t2, src) == 1 &&
 		       memcmp(src, pri, 4) == 0,
 		       "the fallback should be the first address of eth0");
@@ -230,9 +230,9 @@ test_probe_src(void)
 		capture_add_subnet("eth0", AF_INET, a1, m24, 0);
 		capture_add_subnet("eth0", AF_INET, a2, m8, 0);
 		capture_add_subnet("eth1", AF_INET, a1, m24, 0);
-		capture_add_own_ip("eth0", AF_INET, a1);
-		capture_add_own_ip("eth0", AF_INET, a2);
-		capture_add_own_ip("eth1", AF_INET, a1);
+		capture_add_own_ip("eth0", AF_INET, a1, 0);
+		capture_add_own_ip("eth0", AF_INET, a2, 0);
+		capture_add_own_ip("eth1", AF_INET, a1, 0);
 	}
 
 	/* the subnet of a macvlan or carp interface on eth0 is local to
@@ -273,13 +273,32 @@ test_probe_src(void)
 		       "an address in the upper subnet should be the source");
 	}
 
+	/* nor is the address of a carp interface the first one of eth0, or
+	 * its link-local one: FreeBSD lists both on the parent */
+	{
+		uint8_t vip[4] = { 192, 0, 2, 50 };
+
+		capture_reset_subnets();
+		capture_reset_own_ips();
+		capture_add_own_ip("eth0", AF_INET, vip, 1);
+		capture_add_own_ip("eth0", AF_INET6, ll6, 1);
+		ASSERT(capture_probe_src("eth0", AF_INET, t2, src) == 0 &&
+		       capture_probe_src("eth0", AF_INET6, g6, src) == 0,
+		       "a carp address should not be a probe source");
+		capture_add_own_ip("eth0", AF_INET, a1, 0);
+		ASSERT(capture_probe_src("eth0", AF_INET, t2, src) == 1 &&
+		       memcmp(src, a1, 4) == 0,
+		       "the address after a carp one should be the source");
+		capture_reset_own_ips();
+	}
+
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "no link-local, IPv6 source should be unspecified");
-	capture_add_own_ip("eth0", AF_INET6, g6);
-	capture_add_own_ip("eth1", AF_INET6, ll6);
+	capture_add_own_ip("eth0", AF_INET6, g6, 0);
+	capture_add_own_ip("eth1", AF_INET6, ll6, 0);
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 0,
 	       "a global address is not used as NS source");
-	capture_add_own_ip("eth0", AF_INET6, ll6);
+	capture_add_own_ip("eth0", AF_INET6, ll6, 0);
 	ASSERT(capture_probe_src("eth0", AF_INET6, g6, src) == 1 &&
 	       src[0] == 0xfe && src[1] == 0x80 && src[2] == 0 &&
 	       src[3] == 0 && src[15] == 0x01,
@@ -514,7 +533,7 @@ test_prefix_configured(void)
 	capture_reset_subnets();
 	capture_reset_own_ips();
 	capture_add_subnet("eth0", AF_INET6, lease, m128, 0);
-	capture_add_own_ip("eth0", AF_INET6, lease);
+	capture_add_own_ip("eth0", AF_INET6, lease, 0);
 
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 64) == 1,
 	       "the /64 holding the lease should count as configured");
@@ -529,7 +548,7 @@ test_prefix_configured(void)
 	capture_reset_subnets();
 	capture_reset_own_ips();
 	capture_add_subnet("eth0", AF_INET6, slaac, m64, 0);
-	capture_add_own_ip("eth0", AF_INET6, slaac);
+	capture_add_own_ip("eth0", AF_INET6, slaac, 0);
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, slaac, 64) == 1,
 	       "the /64 of the address should count as configured");
 	ASSERT(capture_prefix_configured("eth0", AF_INET6, pfx, 48) == 0,

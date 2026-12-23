@@ -81,6 +81,7 @@ struct local_ip {
 	char    iface[32];
 	int     af;
 	uint8_t ip[16];
+	int     upper;	/* as in struct subnet */
 };
 
 static struct local_ip own_ips[MAX_LOCAL_IPS];
@@ -464,6 +465,22 @@ fill_local_macs(struct iface *ifaces, int count)
 	freeifaddrs(ifap);
 }
 
+/* Whether ifa is a virtual address of carp(4) on FreeBSD, which lists it
+ * on the parent, in the backup state too. It counts as one of a carp
+ * interface: only the master may use it, and not with the MAC address of
+ * the parent. */
+static int
+is_carp(const struct ifaddrs *ifa)
+{
+#if defined(__FreeBSD__)
+	return ifa->ifa_data != NULL &&
+	    ((const struct if_data *)ifa->ifa_data)->ifi_vhid != 0;
+#else
+	(void)ifa;
+	return 0;
+#endif
+}
+
 /* The family, address and netmask of ifa. Returns 0 for one that is not
  * IPv4 or IPv6, or that has no netmask. */
 static int
@@ -512,7 +529,7 @@ fill_local_subnets(struct iface *ifaces, int count)
 			const char *name;
 			const uint8_t *addr, *mask;
 			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
-			int af;
+			int af, mon;
 
 			if (!ifa_subnet(ifa, &af, &addr, &mask) ||
 			    is_host_mask(af, mask) != hosts)
@@ -528,9 +545,10 @@ fill_local_subnets(struct iface *ifaces, int count)
 			    (af == AF_INET6 && IS_LINKLOCAL6(addr)))
 				continue;
 
-			if (is_monitored(ifaces, count, name) == upper)
+			mon = is_monitored(ifaces, count, name);
+			if ((mon && !is_carp(ifa)) == upper)
 				continue;
-			if (upper) {
+			if (!mon) {
 				if (!monitored_lower(ifaces, count, name,
 				    lower))
 					continue;
@@ -647,7 +665,7 @@ fill_local_ips(struct iface *ifaces, int count)
 				break;
 			}
 
-			capture_add_own_ip(name, af, addr);
+			capture_add_own_ip(name, af, addr, is_carp(ifa));
 		}
 	}
 
@@ -655,7 +673,7 @@ fill_local_ips(struct iface *ifaces, int count)
 }
 
 void
-capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
+capture_add_own_ip(const char *iface, int af, const uint8_t *ip, int upper)
 {
 	int alen = ip_len(af);
 	struct local_ip *l;
@@ -666,6 +684,7 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
 	l = &own_ips[own_ip_count];
 	snprintf(l->iface, sizeof(l->iface), "%s", iface);
 	l->af = af;
+	l->upper = upper;
 	memset(l->ip, 0, sizeof(l->ip));
 	memcpy(l->ip, ip, alen);
 	/* KAME stacks (OpenBSD, NetBSD) return link-local addresses from
@@ -727,7 +746,8 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 			for (int i = 0; i < own_ip_count && !found; i++) {
 				struct local_ip *l = &own_ips[i];
 
-				if (l->af == AF_INET && !IS_LINKLOCAL4(l->ip) &&
+				if (l->af == AF_INET && !l->upper &&
+				    !IS_LINKLOCAL4(l->ip) &&
 				    strcmp(l->iface, iface) == 0) {
 					memcpy(src, l->ip, alen);
 					found = 1;
@@ -761,8 +781,8 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 	for (int i = 0; i < own_ip_count; i++) {
 		struct local_ip *l = &own_ips[i];
 
-		if (l->af == AF_INET6 && strcmp(l->iface, iface) == 0 &&
-		    IS_LINKLOCAL6(l->ip)) {
+		if (l->af == AF_INET6 && !l->upper &&
+		    strcmp(l->iface, iface) == 0 && IS_LINKLOCAL6(l->ip)) {
 			memcpy(src, l->ip, alen);
 			return 1;
 		}

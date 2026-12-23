@@ -149,6 +149,9 @@ IPv4 probe of an address only in the subnet of a skipped macvlan device
 or carp interface, unless the interface has an address inside that
 subnet, as a host filtering by reverse path drops a request from an
 address it has no route to on that link.
+On
+.Fx
+a carp address of the interface itself counts as one of a carp interface.
 Link-local addresses are excluded from probing, and so is any station
 with the MAC address of one of the host's interfaces, monitored or not,
 as the host never receives its own probes: the host itself, its ipvlan

@@ -216,7 +216,10 @@ than a link-local one, or no IPv6 link-local address, still sends from
 `0.0.0.0` or `::`, and so does an IPv4 probe of an address only in the
 subnet of a skipped macvlan or carp interface, unless the interface has an
 address inside that subnet: a host filtering by reverse path drops a
-request from an address it has no route to on that link.
+request from an address it has no route to on that link. The address of
+such an interface is never used, as a probe carries the MAC of the
+monitored one and would draw the traffic of its clients there; on FreeBSD
+that goes for the carp addresses of the interface itself.
 
 | Outcome | Meaning | Action |
 |---------|---------|--------|

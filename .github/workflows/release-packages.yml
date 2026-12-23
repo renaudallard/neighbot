@@ -1281,6 +1281,7 @@ jobs:
               -D MAINTAINER="Renaud Allard <renaud@allard.it>" \
               -D HOMEPAGE="https://github.com/renaudallard/neighbot" \
               -D CATEGORIES="net security" \
+              -D FULLPKGPATH=net/neighbot \
               -f openbsd/PLIST \
               "artifacts/neighbot-${ver}-${osflavor}.tgz"
 

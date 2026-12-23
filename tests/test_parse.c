@@ -616,8 +616,8 @@ test_ndp_ra_zero_lifetime(void)
 }
 
 /* a prefix option whose preferred lifetime exceeds its valid one makes
- * the prefix on-link on FreeBSD 14, so it is learned, but as Linux and
- * macOS ignore it, it never withdraws a prefix or shortens one */
+ * the prefix on-link on FreeBSD 14 and 15, so it is learned, but as Linux
+ * and macOS ignore it, it never withdraws a prefix or shortens one */
 static void
 test_ndp_ra_bad_lifetimes(void)
 {

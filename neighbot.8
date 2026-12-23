@@ -374,10 +374,8 @@ about which addresses are on-link.
 One whose preferred lifetime exceeds its valid lifetime is learned,
 as
 .Fx
-14 makes the prefix on-link from it, but it never withdraws the prefix
-or shortens its lifetime, as Linux, macOS and newer
-.Fx
-ignore it.
+14 and 15 make the prefix on-link from it, but it never withdraws the
+prefix or shortens its lifetime, as Linux and macOS ignore it.
 Prefixes shorter than /48 are ignored and logged: real on-link
 prefixes are /64, and a short prefix would whitelist an implausibly
 wide slice of the address space.

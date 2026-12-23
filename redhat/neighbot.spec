@@ -48,7 +48,9 @@ rm -rf $RPM_BUILD_ROOT
 %doc
 %{_mandir}/man8/neighbot.8.gz
 %{_unitdir}/neighbot.service
-%attr(0750,nobody,nobody) %dir /var/neighbot
+# a ghost, so that an upgrade does not give it back to nobody while a
+# daemon with another -u uses it; the daemon sets owner and mode itself
+%ghost %attr(0750,nobody,nobody) %dir /var/neighbot
 /var/neighbot/oui.txt
 
 %post

@@ -56,7 +56,8 @@ oui.txt:
 # result, so a failed download never leaves an empty or partial file.
 # Use curl where installed, else wget, which BusyBox has, else the
 # fetch(1) of FreeBSD or the ftp(1) of OpenBSD and NetBSD, which all
-# fail on an HTTP error.
+# fail on an HTTP error. The server refuses the user agent fetch(1) sends
+# by default.
 _OUIURL = https://standards-oui.ieee.org/oui/oui.txt
 oui-update:
 	if command -v curl >/dev/null 2>&1; then \
@@ -64,7 +65,7 @@ oui-update:
 	elif command -v wget >/dev/null 2>&1; then \
 		wget -q -O oui.txt.raw $(_OUIURL); \
 	elif command -v fetch >/dev/null 2>&1; then \
-		fetch -q -o oui.txt.raw $(_OUIURL); \
+		fetch -q --user-agent=fetch -o oui.txt.raw $(_OUIURL); \
 	else \
 		ftp -o oui.txt.raw $(_OUIURL); \
 	fi

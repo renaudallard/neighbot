@@ -451,8 +451,9 @@ directory there:
 On Alpine, whose busybox `crond` reads no `/etc/crontab`, add the line
 without the user field to the crontab of `nobody` instead, with
 `crontab -u nobody -e`. Where `curl` is not installed, replace
-`curl -fsSL -o` with `wget -q -O` on Alpine, `fetch -q -o` on FreeBSD or
-`ftp -o` on OpenBSD and NetBSD.
+`curl -fsSL -o` with `wget -q -O` on Alpine,
+`fetch -q --user-agent=fetch -o` on FreeBSD or `ftp -o` on OpenBSD and
+NetBSD.
 
 neighbot will pick up the new data on its next restart.
 

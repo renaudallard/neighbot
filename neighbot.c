@@ -670,7 +670,9 @@ check_signals:
 				/* on an error, try again after the pause */
 				if (db_save(cfg.dbfile) < 0)
 					save = 1;
-				last_save = now;
+				/* the pause starts at the end of the save, or
+				 * there is none on a disk slower than it */
+				last_save = time(NULL);
 			}
 		}
 	}

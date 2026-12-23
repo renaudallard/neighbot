@@ -482,12 +482,13 @@ save drops them from the file.
 Saves are atomic (write to temp file + rename). The file is written after
 each event, at least once an hour while last-seen times change, on
 `SIGHUP` and at shutdown, but no sooner than 10 seconds after the previous
-save except at shutdown, so that a burst of events is written once. The
-entry limit is
-100,000 to prevent memory exhaustion from spoofed traffic. If the file
-exists but cannot be read in full (read error, not a regular file),
-neighbot exits instead of starting with a partial table that the next
-save would write over the file.
+save except at shutdown, so that a burst of events is written once. A save
+that fails, as on a full disk, is logged and tried again after the same
+pause; when the one at shutdown fails, that is only logged, and the exit
+status is still 0. The entry limit is 100,000 to prevent memory exhaustion
+from spoofed traffic. If the file exists but cannot be read in full (read
+error, not a regular file), neighbot exits instead of starting with a
+partial table that the next save would write over the file.
 
 ## Signals
 

@@ -483,6 +483,8 @@ on
 .Dv SIGHUP
 and at shutdown, but no sooner than 10 seconds after the previous save
 except at shutdown, so that a burst of events is written once.
+A save that fails, as on a full disk, is logged and tried again after
+the same pause.
 .Pp
 The maximum number of entries is limited to 100000 to prevent
 memory exhaustion from spoofed traffic.
@@ -606,7 +608,8 @@ itself, as Exim does.
 A child also stops on the signals that stop the daemon.
 .Sh EXIT STATUS
 .Nm
-exits 0 on clean shutdown or after printing a report.
+exits 0 on clean shutdown, also when the last save of the database
+failed, which is only logged, or after printing a report.
 It exits 1 on an invalid option or argument, an unknown
 .Ar user ,
 a database file that exists but cannot be read, when no usable

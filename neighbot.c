@@ -667,7 +667,9 @@ check_signals:
 			if (save && !quit && (now < last_save ||
 			    now - last_save >= SAVE_MIN_INTERVAL)) {
 				save = 0;
-				db_save(cfg.dbfile);
+				/* on an error, try again after the pause */
+				if (db_save(cfg.dbfile) < 0)
+					save = 1;
 				last_save = now;
 			}
 		}

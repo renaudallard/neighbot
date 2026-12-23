@@ -138,7 +138,8 @@ By default, when a known MAC address appears at a new IP,
 sends ARP requests or NDP Neighbor Solicitations to each old IP
 of the same address family to determine whether the device moved
 (old IP dead) or has multiple addresses (both active).
-Dual-stack hosts are not probed across IPv4/IPv6.
+Dual-stack hosts are not probed across IPv4/IPv6, and of the IPv6
+addresses only those derived from the MAC address (EUI-64) are probed.
 Probes are sent from the interface's own address, the link-local one
 for IPv6, since a probe from the zero address looks like duplicate
 address detection to a host that is bringing up the probed address.
@@ -162,13 +163,14 @@ This flag makes
 purely passive.
 .Pp
 When an IPv6 temporary address (RFC 4941) rotates, the new address
-is not reported as a new station; older temporary addresses are not
-probed, nor are the device's other non-EUI-64 addresses on that
-interface, such as temporaries in a ULA prefix next to the global one,
-and they are reaped later by the stale non-EUI-64 sweep (see
-.Sx OBSOLETE ADDRESS CLEANUP ) .
-This also covers link-local address rotation on devices with
-randomized MACs, although link-local entries are only removed by
+is not reported as a new station.
+The older ones are left to the stale non-EUI-64 sweep (see
+.Sx OBSOLETE ADDRESS CLEANUP ) :
+probed, each would be reported as moved.
+A static, DHCPv6 or RFC 7217 address cannot be told from them, so its
+loss is not reported as a move either.
+Link-local addresses that rotate, as on devices with randomized MACs,
+are not reported as new either, although their entries are only removed by
 .Fl e .
 This handling does not depend on probing and also applies with
 .Fl p .
@@ -352,6 +354,8 @@ operator can investigate.
 A MAC address is seen at a new IP address while its old IP no longer
 responds to probes, or is answered by a different MAC (requires active
 probing).
+An old IPv6 address counts only if it is derived from the MAC address
+(EUI-64).
 When the new address was seen on another interface than the old one,
 the report names both.
 The obsolete IP entry is removed from the database after the

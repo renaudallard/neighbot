@@ -721,6 +721,7 @@ db_other_ips(const uint8_t *mac, int exclude_af, const uint8_t *exclude_ip,
 	return count;
 }
 
+/* The addresses to probe when mac shows up at exclude_ip */
 int
 db_find_other_entries(const uint8_t *mac, int exclude_af,
                       const uint8_t *exclude_ip,
@@ -741,6 +742,12 @@ db_find_other_entries(const uint8_t *mac, int exclude_af,
 		if (e->af == AF_INET6 && IS_LINKLOCAL6(e->ip))
 			continue;
 		if (e->af == AF_INET && IS_LINKLOCAL4(e->ip))
+			continue;
+		/* Skip IPv6 addresses not derived from the MAC. A device
+		 * leaves its temporary ones behind when it rotates them or
+		 * changes prefix, and each would be reported as moved. The
+		 * stale non-EUI-64 sweep reaps them instead. */
+		if (e->af == AF_INET6 && !is_eui64(e->ip, mac))
 			continue;
 
 		out[count].af = e->af;

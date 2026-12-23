@@ -18,6 +18,7 @@
 #include "../neighbot.h"
 #include "../db.h"
 #include "../parse.h"
+#include "../probe.h"
 #include "nd_cksum.h"
 
 /* globals required by the linker */
@@ -101,11 +102,15 @@ capture_add_learned_subnet(const char *iface, int af,
 int probe_schedule_calls;
 int probe_slots_full;
 
+static int probe_af;        /* the address last scheduled */
+static uint8_t probe_ip[16];
+
 int probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
     int new_af, const uint8_t *new_ip, const char *new_iface,
     const char *iface)
-{ (void)af; (void)ip; (void)mac; (void)new_af; (void)new_ip;
+{ (void)mac; (void)new_af; (void)new_ip;
   (void)new_iface; (void)iface;
+  probe_af = af; memcpy(probe_ip, ip, (size_t)ip_len(af));
   probe_schedule_calls++;
   return !probe_slots_full; }
 
@@ -883,8 +888,13 @@ test_temp_takeover(void)
 	unlink(path);
 
 	cfg.quiet = 0;
-	notify_changed_calls = 0;
+	notify_changed_calls = notify_new_calls = 0;
 	feed_na(owner, "fd00::aaaa:2");          /* spoofed rotation */
+	if (notify_new_calls != 0) {
+		fprintf(stderr, "FAIL: a rotated temporary address was "
+		    "mailed as a new station\n");
+		exit(1);
+	}
 	feed_na(attacker, "fd00::aaaa:1");       /* claim the owner's IP */
 	if (notify_changed_calls != 1) {
 		fprintf(stderr, "FAIL: takeover after a spoofed rotation "
@@ -936,36 +946,52 @@ test_storm_alert_dropped(void)
 	cfg.quiet = saved_quiet;
 }
 
-/* a temporary address rotation probes the MAC's other addresses but
- * not the older temporaries it replaces, which would end as moved */
+/* Feed the Neighbor Advertisement of mac for tgt on iface, which must
+ * schedule want probes of its other addresses. */
 static void
-test_temp_rotation_probes(void)
+check_na_probes(const char *iface, const uint8_t *mac, const char *tgt,
+                int want)
+{
+	int before = probe_schedule_calls;
+
+	feed_na_on(iface, mac, tgt);
+	if (probe_schedule_calls != before + want) {
+		fprintf(stderr, "FAIL: %s on %s scheduled %d probes, want %d\n",
+		    tgt, iface, probe_schedule_calls - before, want);
+		exit(1);
+	}
+}
+
+/* Of the IPv6 addresses a station had, only those derived from its MAC are
+ * probed, whatever its new address is: its temporary ones are left behind
+ * as it rotates them or changes prefix, and each would be mailed as moved.
+ * They do not crowd out the one to probe either. */
+static void
+test_temp_not_probed(void)
 {
 	const uint8_t mac[6] = { 0x02, 0, 0, 0, 0, 0x0d };
 	int saved_probe = cfg.probe;
+	char tgt[INET6_ADDRSTRLEN];
+	uint8_t eui[16];
 
 	cfg.probe = 1;
-	feed_na(mac, "2001:db8:5::aaaa:1");      /* first temporary */
-	feed_na(mac, "2001:db8:5::0:ff:fe00:d"); /* EUI-64 of mac */
-	probe_schedule_calls = 0;
-	feed_na(mac, "2001:db8:5::aaaa:2");      /* rotation */
-	if (probe_schedule_calls != 1) {
-		fprintf(stderr, "FAIL: temp rotation scheduled %d probes, "
-		    "want 1 (the EUI-64 address only)\n",
-		    probe_schedule_calls);
+	check_na_probes("test0", mac, "2001:db8:5::aaaa:1", 0);
+	/* the first sighting of its EUI-64 address, then a rotation */
+	check_na_probes("test0", mac, "2001:db8:5::ff:fe00:d", 0);
+	check_na_probes("test0", mac, "2001:db8:5::aaaa:2", 1);
+	inet_pton(AF_INET6, "2001:db8:5::ff:fe00:d", eui);
+	if (probe_af != AF_INET6 || memcmp(probe_ip, eui, 16) != 0) {
+		fprintf(stderr, "FAIL: another address than the EUI-64 one "
+		    "is probed\n");
 		exit(1);
 	}
+	/* another prefix, and another interface on the same link */
+	check_na_probes("test0", mac, "fd00:5::bbbb:1", 1);
+	check_na_probes("test1", mac, "2001:db8:5::aaaa:3", 1);
 
-	/* a temporary in a ULA prefix next to the global one is not
-	 * probed either: once expired it would be reported as moved */
-	feed_na(mac, "fd00:5::bbbb:1");
-	probe_schedule_calls = 0;
-	feed_na(mac, "2001:db8:5::aaaa:3");      /* rotation */
-	if (probe_schedule_calls != 1) {
-		fprintf(stderr, "FAIL: temp rotation scheduled %d probes, "
-		    "want 1 (not the ULA temporary)\n",
-		    probe_schedule_calls);
-		exit(1);
+	for (int i = 0; i < PROBE_MAX_SLOTS; i++) {
+		snprintf(tgt, sizeof(tgt), "2001:db8:5::cccc:%x", i + 1);
+		check_na_probes("test0", mac, tgt, 1);
 	}
 	cfg.probe = saved_probe;
 }
@@ -2319,7 +2345,7 @@ main(void)
 	test_temp_takeover();
 	test_linklocal_two_links();
 	test_storm_alert_dropped();
-	test_temp_rotation_probes();
+	test_temp_not_probed();
 	test_probe_slots_full();
 	test_known_not_bogon();
 	test_snap_truncated();

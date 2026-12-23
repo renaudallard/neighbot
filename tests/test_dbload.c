@@ -348,11 +348,14 @@ test_mac_cap(void)
 	 * accepted, the rest refused, so a flood under one MAC cannot grow
 	 * that MAC's chain (and per-packet work) without bound */
 	memset(ip, 0, sizeof(ip));
-	ip[0] = 0x20; ip[1] = 0x01; ip[2] = 0x0d; ip[3] = 0xb8;   /* 2001:db8::/64 */
-	ip[8] = 0xde;
+	ip[0] = 0x20; ip[1] = 0x01; ip[2] = 0x0d; ip[3] = 0xb8;   /* 2001:db8::/32 */
+	/* EUI-64, or db_find_other_entries() below would leave them out */
+	ip[8] = mac[0] ^ 0x02; ip[9] = mac[1]; ip[10] = mac[2];
+	ip[11] = 0xff; ip[12] = 0xfe;
+	ip[13] = mac[3]; ip[14] = mac[4]; ip[15] = mac[5];
 	for (int i = 0; i < MAX_PER_MAC + 50; i++) {
-		ip[14] = (uint8_t)(i >> 8);
-		ip[15] = (uint8_t)(i & 0xff);
+		ip[6] = (uint8_t)(i >> 8);
+		ip[7] = (uint8_t)(i & 0xff);
 		if (db_update(AF_INET6, ip, mac, "eth0", old, &ols) == EVENT_NEW)
 			added++;
 	}

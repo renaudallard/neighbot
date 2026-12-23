@@ -267,18 +267,6 @@ handle_event(int event, int af, const uint8_t *ip, const uint8_t *mac,
 				if (capture_is_own_fresh(others[i].af,
 				    others[i].ip, mac, others[i].iface))
 					continue;
-				/* on a temporary address rotation the older
-				 * temporaries on this link, in this /64 or in
-				 * another one such as a ULA prefix next to a
-				 * global one, expire on their own: probing
-				 * one would only report it as moved. The
-				 * stale non-EUI-64 sweep reaps them instead,
-				 * and a non-EUI-64 address that is not
-				 * temporary would only answer. */
-				if (temp_rotate && others[i].af == AF_INET6 &&
-				    strcmp(others[i].iface, iface) == 0 &&
-				    !is_eui64(others[i].ip, mac))
-					continue;
 				/* with no slot left, none of the others can
 				 * be probed either */
 				if (!probe_schedule(others[i].af, others[i].ip,

@@ -227,7 +227,9 @@ request from an address it has no route to on that link.
 | Probe timed out for an address the host took since it last read its addresses | Not a move (the host never answers its own probes) | Log only |
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
-since every IPv6 interface has one alongside its global address.
+since every IPv6 interface has one alongside its global address, and so
+are IPv6 addresses not derived from the MAC (EUI-64), as a device leaves
+its temporary ones behind all the time (see below).
 The host's own addresses are also excluded, preventing false "moved"
 alerts when it has multiple IPs across VLANs or other interfaces, or
 virtual addresses (keepalived, carp): an address is the host's own when
@@ -253,11 +255,13 @@ MAC already has a non-EUI-64 address in the same /64 prefix on the same
 interface and suppresses
 the "new station" email. Older temporary addresses are not dropped at that
 point, since a spoofed address from the owner's MAC could otherwise clear
-the way for another MAC to take one over unreported. They are not probed
-either, nor are the device's other non-EUI-64 addresses on that interface,
-such as temporaries in a ULA prefix next to the global one, since they
-expire on their own, and they are reaped by the stale non-EUI-64 sweep
-below. This also covers link-local address rotation
+the way for another MAC to take one over unreported. Nor is any
+non-EUI-64 address probed, whether the device rotates its address, changes
+prefix or shows up on another interface: temporary addresses expire on
+their own, each would be reported as moved, and the stale non-EUI-64 sweep
+below reaps them. A static, DHCPv6 or RFC 7217 address looks the same, so
+its loss is not reported as a move either. The suppression of the email
+also covers link-local address rotation
 (common on devices with randomized MACs), although link-local entries are
 only removed by `-e` idle expiration. At most 256 addresses per MAC
 are tracked; a flood of addresses under one MAC beyond that is ignored

@@ -571,7 +571,7 @@ valgrind --leak-check=full --error-exitcode=1 tests/test_notify
 ```
 
 A CI workflow (`.github/workflows/valgrind.yml`) runs all tests under valgrind
-on every push and pull request.
+on every push and pull request, and once a day.
 
 ## Fuzzing
 

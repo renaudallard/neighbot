@@ -4,6 +4,9 @@ on:
   push:
     branches: ['**']
   pull_request:
+  # a test can start to fail without a push, with the date or the compiler
+  schedule:
+    - cron: '30 7 * * *'
 
 jobs:
   valgrind:

@@ -604,7 +604,10 @@ Crashes and slow inputs are written to the current directory.
    (seen through the trunk(4), aggr(4) or lagg(4) interface; NetBSD's
    older agr(4) does not mark its ports, so name the interface with `-i`
    there), and on OpenBSD carp(4) interfaces (seen through their parent,
-   unless it is a skipped trunk). At most 64 interfaces are monitored
+   unless it is a skipped trunk). On FreeBSD the sysctl
+   `net.bpf.zerocopy_enable` must be 0, its default, as libpcap does not
+   return from reading such a capture when no frame is there; an interface
+   opened with it is refused. At most 64 interfaces are monitored
 2. Opens one pcap handle per interface with a BPF filter matching ARP, ND
    messages (ICMPv6 types 133 to 137), and IPv6 packets that start with a
    hop-by-hop, routing or destination options header, which the parser

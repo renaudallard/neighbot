@@ -125,6 +125,11 @@ Interfaces whose name contains a comma or a non-printable character
 are never monitored, since the name is stored unquoted in the CSV
 database.
 At most 64 interfaces are monitored.
+On
+.Fx
+the sysctl net.bpf.zerocopy_enable must be 0, its default: an interface
+captured with zero-copy buffers is refused, as libpcap does not return
+from reading it when no frame is there.
 .It Fl m Ar mailto
 Email recipient for notifications.
 Default:

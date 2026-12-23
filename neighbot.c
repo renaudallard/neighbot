@@ -533,14 +533,12 @@ main(int argc, char *argv[])
 			break;
 		}
 
-		/* A handle is only read when poll() reports it: with
-		 * zero-copy BPF on FreeBSD, libpcap spins reading one with
-		 * nothing to read. Once a second, also check that each
-		 * interface is still there. On Linux a link going down is
-		 * reported once as POLLERR (ENETDOWN) and the socket works
-		 * again when the link comes back, so a removal later raises no
-		 * further event; a rename raises none at all, nor does a
-		 * removal on NetBSD (see iface_gone()). */
+		/* Read the handles poll() reports. Once a second, also check
+		 * that each interface is still there. On Linux a link going
+		 * down is reported once as POLLERR (ENETDOWN) and the socket
+		 * works again when the link comes back, so a removal later
+		 * raises no further event; a rename raises none at all, nor
+		 * does a removal on NetBSD (see iface_gone()). */
 		time_t tick = time(NULL);
 		int recheck = (tick != last_tick);
 

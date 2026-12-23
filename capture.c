@@ -1739,6 +1739,23 @@ capture_open_all(struct iface *ifaces, int max)
 			continue;
 		}
 
+#ifdef BIOCGETBUFMODE
+		/* With zero-copy BPF on FreeBSD, libpcap never returns from
+		 * reading a non-blocking handle without data, and once a
+		 * child was forked for a mail it gets no more frames, as the
+		 * buffers are private mappings. It cannot be told not to use
+		 * it. */
+		u_int bufmode;
+
+		if (ioctl(pcap_fileno(p), BIOCGETBUFMODE, &bufmode) == 0 &&
+		    bufmode == BPF_BUFMODE_ZBUF) {
+			log_err("%s: zero-copy BPF is not supported, set "
+			    "net.bpf.zerocopy_enable to 0", dev->name);
+			pcap_close(p);
+			continue;
+		}
+#endif
+
 		/* only Ethernet interfaces */
 		dlt = pcap_datalink(p);
 		if (dlt != DLT_EN10MB) {

@@ -28,6 +28,8 @@ _LIBS = -lpcap
 _DBDIR = /var/neighbot
 
 SRCS = neighbot.c log.c db.c parse.c notify.c capture.c oui.c probe.c
+# for the tests and fuzz targets, whose one command leaves no .d files
+HDRS = neighbot.h log.h db.h parse.h notify.h capture.h oui.h probe.h
 OBJS = $(SRCS:.c=.o)
 DEPS = $(SRCS:.c=.d)
 BIN  = neighbot
@@ -126,13 +128,13 @@ FUZZ_LDFLAGS = -fsanitize=fuzzer,address,undefined -lpcap
 fuzz: fuzz_parse fuzz_dbload fuzz_ouiload
 
 # fuzz_parse.c includes parse.c, to see its copy of the frame
-fuzz_parse: fuzz/fuzz_parse.c tests/nd_cksum.h parse.c db.c oui.c log.c
+fuzz_parse: fuzz/fuzz_parse.c tests/nd_cksum.h parse.c db.c oui.c log.c $(HDRS)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ fuzz/fuzz_parse.c db.c oui.c log.c $(FUZZ_LDFLAGS)
 
-fuzz_dbload: fuzz/fuzz_dbload.c fuzz/fuzz_tmp.h db.c oui.c log.c
+fuzz_dbload: fuzz/fuzz_dbload.c fuzz/fuzz_tmp.h db.c oui.c log.c $(HDRS)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ fuzz/fuzz_dbload.c db.c oui.c log.c $(FUZZ_LDFLAGS)
 
-fuzz_ouiload: fuzz/fuzz_ouiload.c fuzz/fuzz_tmp.h oui.c log.c
+fuzz_ouiload: fuzz/fuzz_ouiload.c fuzz/fuzz_tmp.h oui.c log.c $(HDRS)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ fuzz/fuzz_ouiload.c oui.c log.c $(FUZZ_LDFLAGS)
 
 fuzz-clean:
@@ -141,28 +143,28 @@ fuzz-clean:
 # Test harnesses (for valgrind, no sanitizers)
 test: tests/test_parse tests/test_dbload tests/test_dbexpire tests/test_ouiload tests/test_probe tests/test_capture tests/test_notify
 
-tests/test_parse: tests/test_parse.c tests/nd_cksum.h parse.c db.c oui.c log.c
+tests/test_parse: tests/test_parse.c tests/nd_cksum.h parse.c db.c oui.c log.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_parse.c parse.c db.c oui.c log.c $(LDFLAGS) $(_LIBS)
 
 # test_dbload.c includes db.c, to see its static hash functions, and has
 # its own log functions
-tests/test_dbload: tests/test_dbload.c db.c oui.c
+tests/test_dbload: tests/test_dbload.c db.c oui.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_dbload.c oui.c $(LDFLAGS) $(_LIBS)
 
-tests/test_dbexpire: tests/test_dbexpire.c db.c oui.c log.c
+tests/test_dbexpire: tests/test_dbexpire.c db.c oui.c log.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_dbexpire.c db.c oui.c log.c $(LDFLAGS) $(_LIBS)
 
-tests/test_ouiload: tests/test_ouiload.c oui.c log.c
+tests/test_ouiload: tests/test_ouiload.c oui.c log.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_ouiload.c oui.c log.c $(LDFLAGS) $(_LIBS)
 
-tests/test_probe: tests/test_probe.c probe.c log.c db.c oui.c
+tests/test_probe: tests/test_probe.c probe.c log.c db.c oui.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_probe.c probe.c log.c db.c oui.c $(LDFLAGS) $(_LIBS)
 
-tests/test_capture: tests/test_capture.c capture.c log.c
+tests/test_capture: tests/test_capture.c capture.c log.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_capture.c capture.c log.c $(LDFLAGS) $(_LIBS)
 
 # test_notify.c includes notify.c, to see its static count of children
-tests/test_notify: tests/test_notify.c notify.c db.c oui.c log.c
+tests/test_notify: tests/test_notify.c notify.c db.c oui.c log.c $(HDRS)
 	$(CC) $(_STD) $(_GNU_SOURCE) $(_ALIAS) $(_FORTIFY) $(CPPFLAGS) $(CFLAGS) -o $@ tests/test_notify.c db.c oui.c log.c $(LDFLAGS) $(_LIBS)
 
 test-clean:

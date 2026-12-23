@@ -512,7 +512,7 @@ db_save(const char *path)
 			strftime(last_str, sizeof(last_str),
 			         "%Y-%m-%dT%H:%M:%S", &tm);
 
-			fprintf(fp, "%s,"
+			if (fprintf(fp, "%s,"
 			        "%02x:%02x:%02x:%02x:%02x:%02x,"
 			        "%s,%s,%s,"
 			        "%02x:%02x:%02x:%02x:%02x:%02x\n",
@@ -522,26 +522,16 @@ db_save(const char *path)
 			        e->iface, first_str, last_str,
 			        e->prev_mac[0], e->prev_mac[1],
 			        e->prev_mac[2], e->prev_mac[3],
-			        e->prev_mac[4], e->prev_mac[5]);
+			        e->prev_mac[4], e->prev_mac[5]) < 0)
+				goto fail;
 			count++;
 		}
 	}
 
-	if (ferror(fp)) {
-		log_err("db_save: write error");
-		fclose(fp);
-		unlink(tmp);
-		return -1;
-	}
-
 	/* get the data on disk before the rename so a crash cannot leave a
 	 * zero-length or partial database in place of the previous good one */
-	if (fflush(fp) != 0 || fsync(fileno(fp)) != 0) {
-		log_err("db_save: fsync: %s", strerror(errno));
-		fclose(fp);
-		unlink(tmp);
-		return -1;
-	}
+	if (fflush(fp) != 0 || fsync(fileno(fp)) != 0)
+		goto fail;
 
 	if (fclose(fp) != 0) {
 		log_err("db_save: fclose: %s", strerror(errno));
@@ -573,6 +563,12 @@ db_save(const char *path)
 
 	log_msg("saved %d entries to %s", count, path);
 	return count;
+
+fail:
+	log_err("db_save: %s: %s", tmp, strerror(errno));
+	fclose(fp);
+	unlink(tmp);
+	return -1;
 }
 
 static int

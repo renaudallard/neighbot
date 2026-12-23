@@ -12,6 +12,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -925,6 +926,66 @@ test_dirty(void)
 	unlink(TEST_TMP2);
 }
 
+/* A save that cannot write its file says which one and why, whether a row
+ * or the rest of the buffer fails, and leaves the old file as it is. */
+static void
+test_save_error(void)
+{
+	static const int rows[] = { 30, 1000 };
+	struct rlimit was, small;
+	char want[128];
+	uint8_t old[6];
+	struct stat st;
+	time_t ols;
+	int n = 0;
+
+	write_file(TEST_TMP, "old\n");
+	snprintf(want, sizeof(want), "db_save: %s.tmp: %s", TEST_TMP,
+	    strerror(EFBIG));
+	signal(SIGXFSZ, SIG_IGN);
+	if (getrlimit(RLIMIT_FSIZE, &was) != 0) {
+		perror("getrlimit");
+		exit(1);
+	}
+	small = was;
+	small.rlim_cur = 2048;
+
+	db_init();
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		int r;
+
+		for (; n < rows[i]; n++) {
+			uint8_t ip[4] = { 10, 1, (uint8_t)(n >> 8),
+			    (uint8_t)n };
+			uint8_t mac[6] = { 0x02, 0, 0, 1, (uint8_t)(n >> 8),
+			    (uint8_t)n };
+
+			db_update(AF_INET, ip, mac, "eth0", old, &ols);
+		}
+		last_err[0] = '\0';
+		setrlimit(RLIMIT_FSIZE, &small);
+		r = db_save(TEST_TMP);
+		setrlimit(RLIMIT_FSIZE, &was);
+		if (r != -1 || strcmp(last_err, want) != 0) {
+			fprintf(stderr, "FAIL: saving %d rows gave %d and "
+			    "'%s'\n", n, r, last_err);
+			exit(1);
+		}
+		if (!db_dirty() || stat(TEST_TMP, &st) != 0 ||
+		    st.st_size != 4 || access(TEST_TMP ".tmp", F_OK) == 0) {
+			fprintf(stderr, "FAIL: a failed save changed the "
+			    "file, or the table is not dirty\n");
+			exit(1);
+		}
+	}
+	if (db_save(TEST_TMP) != n || db_dirty()) {
+		fprintf(stderr, "FAIL: no save after a failed one\n");
+		exit(1);
+	}
+	db_free();
+	unlink(TEST_TMP);
+}
+
 static void
 test_nonexistent(void)
 {
@@ -1028,6 +1089,7 @@ main(void)
 	test_clock_suspend();
 	test_clock_epoch();
 	test_first_after_last();
+	test_save_error();
 	test_nonexistent();
 	test_oversized_line();
 	test_embedded_nul_line();

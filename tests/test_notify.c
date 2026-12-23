@@ -1,6 +1,6 @@
 /*
- * Test harness for format_delta(), format_timestamp() and the count of
- * notification children. notify.c is included to see that count.
+ * Test harness for format_delta(), format_timestamp(), the mails and the
+ * notification children. notify.c is included to see their count.
  * Designed to run under valgrind for leak checking.
  */
 
@@ -19,8 +19,26 @@
 #include <time.h>
 #include <unistd.h>
 
-/* for notify.c, a clock that a reverse lookup moves on by an hour */
+/* The code of a child that runs in the test itself would end it at once
+ * with exit status 0: tell that instead. */
+static pid_t test_pid;
+
+static _Noreturn void
+child_exit(int status)
+{
+	if (getpid() == test_pid) {
+		fprintf(stderr, "FAIL: child code ran in the test process\n");
+		_exit(1);
+	}
+	_exit(status);
+}
+
+#define _exit child_exit
+
+/* for notify.c, a clock that a reverse lookup moves on by an hour, and
+ * the name it finds, if any */
 static time_t fake_now = 1781524800;
+static const char *fake_host;
 
 static time_t
 fake_time(time_t *t)
@@ -34,10 +52,12 @@ static int
 fake_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
     size_t hostlen, char *serv, size_t servlen, int flags)
 {
-	(void)sa; (void)salen; (void)host; (void)hostlen;
-	(void)serv; (void)servlen; (void)flags;
+	(void)sa; (void)salen; (void)serv; (void)servlen; (void)flags;
 	fake_now += 3600;
-	return EAI_AGAIN;
+	if (fake_host == NULL)
+		return EAI_AGAIN;
+	snprintf(host, hostlen, "%s", fake_host);
+	return 0;
 }
 
 #define time(t) fake_time(t)
@@ -137,7 +157,8 @@ test_child_count(void)
 	 * each one exits */
 	fflush(stdout);
 	ASSERT(pipe(p) == 0, "pipe");
-	for (i = 0; i < NOTIFY_MAX_INFLIGHT; i++) {
+	/* one more than allowed */
+	for (i = 0; i <= NOTIFY_MAX_INFLIGHT; i++) {
 		int r = notify_fork();
 
 		if (r == 0) {
@@ -227,6 +248,46 @@ test_log_line(void)
 	return 0;
 }
 
+static void
+on_term(int sig)
+{
+	(void)sig;
+}
+
+/* A child stops with the daemon, whose handlers it does not keep and
+ * whose stop signals are not left blocked in it, and it has its alarm. */
+static int
+test_child_signals(void)
+{
+	int p[2], ok = 0;
+
+	fflush(stdout);
+	ASSERT(pipe(p) == 0, "pipe");
+	signal(SIGTERM, on_term);
+	if (notify_fork() == 0) {
+		struct sigaction sa;
+		sigset_t mask;
+
+		sigaction(SIGTERM, NULL, &sa);
+		sigprocmask(SIG_BLOCK, NULL, &mask);
+		ok = sa.sa_handler == SIG_DFL && alarm(0) > 0 &&
+		    !sigismember(&mask, SIGTERM) &&
+		    !sigismember(&mask, SIGINT);
+		if (write(p[1], &ok, sizeof(ok)) < 0)
+			_exit(1);
+		_exit(0);
+	}
+	signal(SIGTERM, SIG_DFL);
+	close(p[1]);
+	ASSERT(read(p[0], &ok, sizeof(ok)) == sizeof(ok) && ok,
+	    "a child would not stop, or not give up");
+	close(p[0]);
+	ASSERT(reap_all() == 0, "notification children not counted down");
+
+	printf("  child signals: ok\n");
+	return 0;
+}
+
 /* A child ended by its alarm is logged, as its mail may be lost, but not
  * one that ends by itself or is stopped with the daemon. */
 static int
@@ -304,11 +365,22 @@ read_mail(char *buf, size_t len)
 	return 0;
 }
 
-/* The timestamp of every mail is the time of the event, however long the
- * reverse lookup takes. */
+/* The subject of every mail, and its timestamp: the time of the event,
+ * however long the reverse lookup takes. */
 static int
 test_mail_timestamp(void)
 {
+	static const char *const subject[] = {
+		"new station 32.1.13.184 on eth0",
+		"changed station 32.1.13.184 on eth0",
+		"flip-flop 32.1.13.184 on eth0",
+		"bogon 32.1.13.184 on eth0",
+		"fragmented 2001:db8:: on eth0",
+		"reappeared 32.1.13.184 on eth0",
+		"address conflict storm 32.1.13.184 on eth0",
+		"learned IPv6 prefix 2001:db8::/64 on eth0",
+		"station moved 32.1.13.184 on eth1 -> 32.1.13.184 on eth0",
+	};
 	const uint8_t a[6] = { 0x02, 0, 0, 0, 0, 1 };
 	const uint8_t b[6] = { 0x02, 0, 0, 0, 0, 2 };
 	const uint8_t ip[16] = { 0x20, 0x01, 0x0d, 0xb8 };
@@ -343,10 +415,86 @@ test_mail_timestamp(void)
 			fprintf(stderr, "FAIL: no '%s' in\n%s", want, mail);
 			return 1;
 		}
+		snprintf(want, sizeof(want), "\nSubject: neighbot: %s\n",
+		    subject[i]);
+		if (strstr(mail, want) == NULL) {
+			fprintf(stderr, "FAIL: no '%s' in\n%s", want, mail);
+			return 1;
+		}
 	}
 	unlink(SM_STUB);
 
-	printf("  mail timestamp: ok\n");
+	printf("  mail subject and timestamp: ok\n");
+	return 0;
+}
+
+/* One mail to the letter, with a name from the DNS that holds control
+ * characters. */
+static int
+test_mail_text(void)
+{
+	static const char want[] =
+	    "To: root\n"
+	    "Subject: neighbot: changed station 192.0.2.7 on eth0\n"
+	    "MIME-Version: 1.0\n"
+	    "Content-Type: text/plain; charset=utf-8\n"
+	    "Content-Transfer-Encoding: 8bit\n"
+	    "\n"
+	    "            hostname: a??.??[1mb\n"
+	    "          ip address: 192.0.2.7\n"
+	    "    ethernet address: 02:00:00:00:00:02\n"
+	    "     ethernet vendor: <unknown>\n"
+	    "old ethernet address: 02:00:00:00:00:01\n"
+	    " old ethernet vendor: <unknown>\n"
+	    "           timestamp: Monday, June 15, 2026 12:00:00 +0000\n"
+	    "  previous timestamp: Monday, June 15, 2026 10:00:00 +0000\n"
+	    "               delta: 2 hours\n";
+	const uint8_t ip[4] = { 192, 0, 2, 7 };
+	const uint8_t old[6] = { 0x02, 0, 0, 0, 0, 1 };
+	const uint8_t mac[6] = { 0x02, 0, 0, 0, 0, 2 };
+	char mail[2048];
+
+	ASSERT(write_stub("cat > " SM_MAIL) == 0, "cannot write the stub");
+	fake_host = "a\r\n.\x9b\x1b[1mb";
+	notify_changed(AF_INET, ip, mac, old, "eth0", fake_now - 7200);
+	fake_host = NULL;
+	ASSERT(read_mail(mail, sizeof(mail)) == 0,
+	    "a notification sent no mail");
+	unlink(SM_STUB);
+	if (strcmp(mail, want) != 0) {
+		fprintf(stderr, "FAIL: mail is\n%s\nnot\n%s", mail, want);
+		return 1;
+	}
+
+	printf("  mail text: ok\n");
+	return 0;
+}
+
+/* a report fails when its mail is not taken */
+static int
+test_report_status(void)
+{
+	static const struct {
+		const char *cmd;
+		int status;
+	} t[] = {
+		{ "cat > /dev/null", 0 },
+		{ "cat > /dev/null; exit 3", -1 },
+		{ "cat > /dev/null; kill -9 $$", -1 },
+	};
+
+	for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+		FILE *fp;
+
+		ASSERT(write_stub(t[i].cmd) == 0, "cannot write the stub");
+		fp = notify_report_open("test");
+		ASSERT(fp != NULL, "notify_report_open failed");
+		ASSERT(notify_report_close(fp) == t[i].status,
+		    "wrong status of a report");
+	}
+	unlink(SM_STUB);
+
+	printf("  report status: ok\n");
 	return 0;
 }
 
@@ -395,25 +543,23 @@ test_sendmail_sigpipe(void)
 int
 main(void)
 {
-	int rc = 0;
-
+	test_pid = getpid();
 	cfg.quiet = 1;
 	log_init("test_notify", 0, 1);
-
-	printf("test_notify:\n");
-	rc |= test_log_line();
-	rc |= test_format_delta();
-	rc |= test_format_timestamp();
 	/* as reset_signals() does for the daemon: an ignored SIGCHLD
 	 * would have the children reaped before notify_reap_children() */
 	signal(SIGCHLD, SIG_DFL);
-	rc |= test_child_count();
-	rc |= test_reap_at_cap();
-	rc |= test_timeout_logged();
-	rc |= test_mail_timestamp();
-	rc |= test_sendmail_sigpipe();
 
-	if (rc == 0)
-		printf("test_notify: all tests passed\n");
-	return rc;
+	printf("test_notify:\n");
+	/* stop at the first failure: the children it leaves behind would
+	 * keep the next test waiting */
+	if (test_log_line() || test_format_delta() || test_format_timestamp() ||
+	    test_child_count() || test_reap_at_cap() || test_child_signals() ||
+	    test_timeout_logged() || test_mail_timestamp() ||
+	    test_mail_text() || test_report_status() ||
+	    test_sendmail_sigpipe())
+		return 1;
+
+	printf("test_notify: all tests passed\n");
+	return 0;
 }

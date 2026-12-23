@@ -533,8 +533,8 @@ them and again once fewer than 16 remain; an address conflict storm is only
 declared once its alert goes out, or at once with `-q`. A child is killed
 after two minutes, so a stalled resolver or mailer cannot hold the slots
 for good, and so is the `sendmail` it runs, unless the mailer catches
-`SIGALRM` itself, as Exim does. A child also stops on the signals that
-stop the daemon.
+`SIGALRM` itself, as Exim does; neighbot then logs that a mail may be
+lost. A child also stops on the signals that stop the daemon.
 
 ## Testing
 

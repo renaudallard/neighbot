@@ -4,6 +4,7 @@
  * Designed to run under valgrind for leak checking.
  */
 
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -84,6 +85,17 @@ pause_10ms(void)
 	nanosleep(&ts, NULL);
 }
 
+/* Reap until no notification child is left. Returns -1 if one stays. */
+static int
+reap_all(void)
+{
+	for (int i = 0; i < 3000 && notify_inflight > 0; i++) {
+		notify_reap_children();
+		pause_10ms();
+	}
+	return notify_inflight == 0 ? 0 : -1;
+}
+
 /*
  * Only notification children are counted against the cap: reaping
  * another child, as one a launcher left or an orphan handed to neighbot
@@ -128,11 +140,7 @@ test_child_count(void)
 
 	close(p[0]);
 	close(p[1]);
-	for (i = 0; i < 500 && notify_inflight > 0; i++) {
-		notify_reap_children();
-		pause_10ms();
-	}
-	ASSERT(notify_inflight == 0, "notification children not counted down");
+	ASSERT(reap_all() == 0, "notification children not counted down");
 
 	printf("  child count: ok\n");
 	return 0;
@@ -164,13 +172,46 @@ test_reap_at_cap(void)
 	if (r == 0)
 		_exit(0);
 	ASSERT(r == 1, "a notification was refused with no child running");
-	for (i = 0; i < 500 && notify_inflight > 0; i++) {
-		notify_reap_children();
-		pause_10ms();
-	}
-	ASSERT(notify_inflight == 0, "notification children not counted down");
+	ASSERT(reap_all() == 0, "notification children not counted down");
 
 	printf("  reap at the cap: ok\n");
+	return 0;
+}
+
+/* A child ended by its alarm is logged, as its mail may be lost, but not
+ * one that ends by itself or is stopped with the daemon. */
+static int
+test_timeout_logged(void)
+{
+	static const int sigs[] = { 0, SIGTERM, SIGALRM };
+	ssize_t len[3];
+	char buf[3][256];
+	int s[2], err;
+
+	fflush(stdout);
+	ASSERT(socketpair(AF_UNIX, SOCK_DGRAM, 0, s) == 0, "socketpair");
+	err = dup(STDERR_FILENO);
+	ASSERT(err >= 0 && dup2(s[1], STDERR_FILENO) >= 0, "dup");
+	for (int i = 0; i < 3; i++) {
+		if (notify_fork() == 0) {
+			if (sigs[i] != 0)
+				raise(sigs[i]);
+			_exit(0);
+		}
+		reap_all();
+		len[i] = recv(s[0], buf[i], sizeof(buf[i]) - 1, MSG_DONTWAIT);
+		buf[i][len[i] > 0 ? len[i] : 0] = '\0';
+	}
+	dup2(err, STDERR_FILENO);
+	close(err);
+	close(s[0]);
+	close(s[1]);
+	ASSERT(notify_inflight == 0, "notification children not counted down");
+	ASSERT(len[0] < 0 && len[1] < 0, "an ordinary end was logged");
+	ASSERT(strstr(buf[2], "took more than 120 seconds") != NULL,
+	    "a child ended by its alarm was not logged");
+
+	printf("  timeout logged: ok\n");
 	return 0;
 }
 
@@ -241,6 +282,7 @@ main(void)
 	signal(SIGCHLD, SIG_DFL);
 	rc |= test_child_count();
 	rc |= test_reap_at_cap();
+	rc |= test_timeout_logged();
 	rc |= test_sendmail_sigpipe();
 
 	if (rc == 0)

@@ -604,7 +604,9 @@ cannot hold the slots for good, and so is the
 .Xr sendmail 8
 it runs, unless the mailer catches
 .Dv SIGALRM
-itself, as Exim does.
+itself, as Exim does;
+.Nm
+then logs that a mail may be lost.
 A child also stops on the signals that stop the daemon.
 .Sh EXIT STATUS
 .Nm

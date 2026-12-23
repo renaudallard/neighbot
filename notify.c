@@ -153,12 +153,19 @@ void
 notify_reap_children(void)
 {
 	pid_t pid;
+	int status;
 
-	while ((pid = waitpid(-1, NULL, WNOHANG)) > 0) {
+	while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
 		for (int i = 0; i < NOTIFY_MAX_INFLIGHT; i++) {
 			if (notify_pids[i] == pid) {
 				notify_pids[i] = 0;
 				notify_inflight--;
+				/* its own alarm: it had no time to say so */
+				if (WIFSIGNALED(status) &&
+				    WTERMSIG(status) == SIGALRM)
+					log_err("notify: a notification took "
+					    "more than %d seconds, its mail "
+					    "may be lost", NOTIFY_TIMEOUT);
 				break;
 			}
 		}

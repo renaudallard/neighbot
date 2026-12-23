@@ -621,9 +621,14 @@ check_signals:
 			 * the start, or a resume from suspend. Stations seen
 			 * before the jump would look idle for all of it, so
 			 * restart the interval and give them time to be seen
-			 * again instead of sweeping now. */
-			if (now - last_expire >= 2 * EXPIRE_CHECK_INTERVAL)
+			 * again instead of sweeping now. Save even so: on a
+			 * host suspended after less than an hour of use each
+			 * time, the sweep never comes. */
+			if (now - last_expire >= 2 * EXPIRE_CHECK_INTERVAL) {
 				last_expire = now;
+				if (db_dirty())
+					save = 1;
+			}
 
 			/* the now < last_expire guard runs the sweep and
 			 * resets the timer after a backward wall-clock step,

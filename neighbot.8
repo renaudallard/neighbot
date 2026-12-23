@@ -545,6 +545,13 @@ Change its options with a drop-in
 .Pq Ic systemctl edit neighbot ,
 which installing the unit again does not overwrite, and restart the
 service, as the running daemon keeps its old options.
+The unit gives up after 10 failures within 10 minutes, so after about 50
+seconds when the interface given with
+.Fl i
+stays away.
+Once it is back, run
+.Ic systemctl reset-failed neighbot
+before starting the unit again.
 .It Pa /etc/rc.d/neighbot
 rc.d script
 .Pq Ox .

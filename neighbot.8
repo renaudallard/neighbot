@@ -133,6 +133,9 @@ The label of an address on Linux, such as eth0:vip, is not an interface.
 Interfaces whose name contains a comma or a non-printable character
 are never monitored, since the name is stored unquoted in the CSV
 database.
+The interfaces are chosen at the start: one added later, one that was down
+then (on Linux), and a trunk that gets its first address later are only
+monitored after a restart.
 At most 64 interfaces are monitored.
 On
 .Fx

@@ -330,6 +330,16 @@ test_mac_index(void)
 		exit(1);
 	}
 
+	/* an address of macB on two interfaces has two entries, but is
+	 * listed once */
+	db_update(AF_INET, ip3, macB, "eth1", old, &ols);
+	db_update(AF_INET, ip2, macB, "eth1", old, &ols);
+	n = db_other_ips(macB, AF_INET, ip1, buf, sizeof(buf));
+	if (n != 2 || strcmp(buf, "10.0.0.2, 10.0.0.3") != 0) {
+		fprintf(stderr, "FAIL: db_other_ips got %d '%s'\n", n, buf);
+		exit(1);
+	}
+
 	db_free();
 }
 

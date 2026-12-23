@@ -686,7 +686,7 @@ db_update(int af, const uint8_t *ip, const uint8_t *mac,
 }
 
 /* Build a comma-separated string of other IPs associated with this MAC,
- * excluding the given af+ip.  Returns the number of other IPs found. */
+ * excluding the given af+ip. Returns the number of other IPs found. */
 int
 db_other_ips(const uint8_t *mac, int exclude_af, const uint8_t *exclude_ip,
              char *buf, size_t len)
@@ -699,10 +699,20 @@ db_other_ips(const uint8_t *mac, int exclude_af, const uint8_t *exclude_ip,
 
 	for (struct entry *e = mac_buckets[mac_hash(mac)]; e && !full;
 	     e = e->mac_next) {
+		struct entry *p;
+
 		if (memcmp(e->mac, mac, 6) != 0)
 			continue;
 		if (e->af == exclude_af &&
 		    memcmp(e->ip, exclude_ip, ip_len(exclude_af)) == 0)
+			continue;
+		/* a router can have the same link-local address on several
+		 * interfaces, each with its entry: list it once */
+		for (p = e->mac_prev; p; p = p->mac_prev)
+			if (p->af == e->af && memcmp(p->mac, mac, 6) == 0 &&
+			    memcmp(p->ip, e->ip, ip_len(e->af)) == 0)
+				break;
+		if (p)
 			continue;
 
 		char ipstr[INET6_ADDRSTRLEN];

@@ -175,6 +175,10 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 
 ### Examples
 
+On some systems, such as RHEL, its rebuilds and openSUSE, `sudo` does not
+search `/usr/local/sbin`: after an install from source, write
+`sudo /usr/local/sbin/neighbot` in these examples.
+
 ```sh
 # Foreground, quiet, custom DB in your home directory
 sudo neighbot -q -u "$USER" -f "$HOME/neighbot.csv"

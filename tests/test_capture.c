@@ -22,6 +22,18 @@ struct config          cfg;
 volatile sig_atomic_t  quit;
 volatile sig_atomic_t  save;
 
+/* the monotonic clock as capture.c sees it, moved by hand */
+static time_t mono = 100000;
+
+int
+clock_gettime(clockid_t id, struct timespec *ts)
+{
+	(void)id;
+	ts->tv_sec = mono;
+	ts->tv_nsec = 0;
+	return 0;
+}
+
 #define ASSERT(cond, msg) do { \
 	if (!(cond)) { \
 		fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); \
@@ -396,6 +408,10 @@ test_learned_subnet(void)
 	ASSERT(capture_is_local("eth1", AF_INET6, ip_in) == 1,
 	    "eth1 has no subnets, safe default");
 
+	/* a withdrawal seen on another interface does not concern it */
+	r = capture_add_learned_subnet("eth1", AF_INET6, pfx, 64, 0, 0);
+	ASSERT(r == -1, "eth1 should not withdraw the prefix of eth0");
+
 	/* zero lifetime withdraws a matching learned prefix */
 	r = capture_add_learned_subnet("eth0", AF_INET6, pfx, 64, 0, 0);
 	ASSERT(r == 2, "zero lifetime should withdraw a learned prefix");
@@ -410,7 +426,7 @@ test_learned_subnet(void)
 	ASSERT(r == 1, "re-learning a withdrawn prefix should return 1");
 	r = capture_add_learned_subnet("eth0", AF_INET6, pfx, 64, 1, 1);
 	ASSERT(r == 0, "short refresh should return 0");
-	sleep(2);
+	mono += 2;
 	ASSERT(capture_is_local("eth0", AF_INET6, ip_out) == 0,
 	    "a short refresh with keep_longer cut the prefix short");
 
@@ -754,6 +770,36 @@ test_vlan_parents_nofile(void)
 
 #endif /* __linux__ */
 
+/* a prefix learned from an RA is local for its lifetime, 7 days at most */
+static int
+test_learned_cap(void)
+{
+	uint8_t net[16] = { 0x20, 0x01, 0x0d, 0xb8 }, ip[16];
+	uint8_t other[16] = { 0x20, 0x01, 0x0d, 0xb9 };
+
+	capture_reset_subnets();
+	capture_reset_learned_subnets();
+	memcpy(ip, net, 16);
+	ip[15] = 1;
+	capture_add_learned_subnet("eth0", AF_INET6, other, 64, 0xffffffff, 0);
+	mono += 7 * 24 * 3600 - 2;
+	capture_add_learned_subnet("eth0", AF_INET6, net, 64, 60, 0);
+	ASSERT(capture_is_local("eth0", AF_INET6, other) == 1,
+	       "a learned prefix should last 7 days");
+	mono += 4;
+	ASSERT(capture_is_local("eth0", AF_INET6, other) == 0,
+	       "a learned prefix should not outlast 7 days");
+	ASSERT(capture_is_local("eth0", AF_INET6, ip) == 1,
+	       "a prefix with a minute left should be local");
+	ASSERT(capture_add_learned_subnet("eth1", AF_INET6, net, 64, 60, 0) == 1,
+	       "each interface should learn a prefix for itself");
+	mono += 60;
+	capture_reset_learned_subnets();
+
+	printf("  learned cap: ok\n");
+	return 0;
+}
+
 int
 main(void)
 {
@@ -764,6 +810,7 @@ main(void)
 
 	printf("test_capture:\n");
 	rc |= test_linklocal();
+	rc |= test_learned_cap();
 	rc |= test_ipv4_subnet();
 	rc |= test_no_subnet_for_af();
 	rc |= test_ipv6_subnet();

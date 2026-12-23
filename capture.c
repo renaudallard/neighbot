@@ -1271,6 +1271,13 @@ find_vlan_parents(const pcap_if_t *alldevs, char parents[][32], int max)
 		struct ifreq ifr;
 		struct vlanreq vreq;
 
+#if defined(__NetBSD__)
+		/* only ask vlan(4), whose interfaces cannot be renamed:
+		 * lagg(4) and l2tp(4) take the same request and write their
+		 * own, larger structure */
+		if (strncmp(dev->name, "vlan", 4) != 0)
+			continue;
+#endif
 		memset(&ifr, 0, sizeof(ifr));
 		memset(&vreq, 0, sizeof(vreq));
 		snprintf(ifr.ifr_name, sizeof(ifr.ifr_name),

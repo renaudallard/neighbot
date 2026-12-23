@@ -170,10 +170,14 @@ jobs:
 
 
           def latest_ubuntu_non_lts():
+              # the development list names a new release weeks earlier,
+              # the other one an older release that is still supported;
               # between two interim releases none may be supported;
               # return nothing then, and the build job is skipped,
               # rather than "latest", which is the LTS built again
-              return _ubuntu_pick("https://changelogs.ubuntu.com/meta-release", want_lts=False)
+              url = "https://changelogs.ubuntu.com/meta-release"
+              v = _ubuntu_pick(f"{url}-development", want_lts=False)
+              return v or _ubuntu_pick(url, want_lts=False)
 
 
           def latest_ubuntu_lts():

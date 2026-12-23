@@ -386,6 +386,13 @@ Under OpenBSD rc.d, run `doas rcctl restart neighbot`: `rcctl start` does
 nothing while a notification child of the old daemon still runs, for up to
 two minutes.
 
+On the BSDs all members of a bridge are monitored, so each station is
+reported several times. Use `-i` with the interface that holds the host's
+address instead: on OpenBSD the vport of a veb (the veb itself never shows
+a station) or the vether of a bridge, on FreeBSD the bridge or its member.
+On NetBSD use `-i` with the member that leads to the network, together with
+`-p`, as live stations are reported as moved otherwise.
+
 <details>
 <summary><b>Linux (systemd)</b></summary>
 

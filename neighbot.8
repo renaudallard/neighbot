@@ -125,6 +125,25 @@ On
 .Xr carp 4
 interfaces are skipped as well, since their frames are seen on their
 parent, unless it is a trunk skipped as above.
+On the
+.Bx
+systems all members of a bridge are monitored, so each station is
+reported several times.
+Use
+.Fl i
+with the interface that holds the host's address there: on
+.Ox
+the vport of a veb (the veb itself never shows a station) or the vether
+of a bridge, on
+.Fx
+the bridge or its member.
+On
+.Nx ,
+use
+.Fl i
+with the member that leads to the network, together with
+.Fl p ,
+as live stations are reported as moved otherwise.
 Use
 .Fl i
 to explicitly monitor a trunk interface, a port of a bridge, bond, team or

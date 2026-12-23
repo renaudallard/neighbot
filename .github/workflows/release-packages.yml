@@ -1169,7 +1169,10 @@ jobs:
           openssl rsa -in /home/builder/.abuild/builder.rsa \
             -pubout -out /home/builder/.abuild/builder.rsa.pub
           cp /home/builder/.abuild/builder.rsa.pub /etc/apk/keys/
-          printf 'PACKAGER_PRIVKEY="/home/builder/.abuild/builder.rsa"\n' \
+          # abuild 3.18 no longer uses ~/packages by default, where the
+          # packages are collected below
+          printf '%s\n' 'PACKAGER_PRIVKEY="/home/builder/.abuild/builder.rsa"' \
+            'REPODEST="/home/builder/packages"' \
             > /home/builder/.abuild/abuild.conf
           chown -R builder:builder /home/builder
 

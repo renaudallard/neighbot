@@ -71,10 +71,18 @@ Path to the database file.
 If the file exists but cannot be read in full,
 .Nm
 exits instead of overwriting it.
+Daemons running at the same time each need their own file, as a save
+replaces the whole file.
 Default:
 .Pa /var/neighbot/neighbot.csv .
 .It Fl i Ar iface
 Monitor only the specified interface instead of all Ethernet interfaces.
+Only the last
+.Fl i
+counts: to monitor several interfaces, run one
+.Nm
+for each, with its own
+.Fl f .
 When monitoring all interfaces (no
 .Fl i
 specified), trunk interfaces that have VLAN subinterfaces and no

@@ -87,7 +87,7 @@ static struct local_ip own_ips[MAX_LOCAL_IPS];
 static int own_ip_count;
 
 /* the MAC addresses of the host's interfaces: a container host can have
- * thousands, and they are only compared for an address the host holds */
+ * thousands, and they are only compared for a station about to be probed */
 #define MAX_OWN_MACS 4096
 static uint8_t own_macs[MAX_OWN_MACS][6];
 static int own_mac_count;
@@ -606,20 +606,15 @@ fill_local_ips(struct iface *ifaces, int count)
 	}
 	own_ip_count = 0;
 
-	/* The IPv6 link-local addresses of the monitored interfaces go in
-	 * first: probes are sent from them, and getifaddrs() may list
-	 * hundreds of IPv4 addresses before any IPv6 one. Then their other
-	 * addresses, those of a macvlan or carp interface on one, and last
-	 * those of the other interfaces, as far as there is room: the
-	 * frames of a bridge or bond above a monitored port, or of another
-	 * interface on the same link, are captured too. Link-local
-	 * addresses of other links are never probed. */
-	for (int pass = 0; pass < 4; pass++) {
+	/* The addresses of the monitored interfaces, the IPv6 link-local
+	 * ones first: probes are sent from them, and getifaddrs() may list
+	 * hundreds of IPv4 addresses before any IPv6 one. */
+	for (int pass = 0; pass < 2; pass++) {
 		for (ifa = ifap; ifa; ifa = ifa->ifa_next) {
-			int af, ll, want;
+			int af, ll;
 			const uint8_t *addr;
 			const char *name;
-			char lower[IF_NAMESIZE], buf[IF_NAMESIZE];
+			char buf[IF_NAMESIZE];
 
 			if (!ifa->ifa_addr)
 				continue;
@@ -638,15 +633,7 @@ fill_local_ips(struct iface *ifaces, int count)
 			}
 			ll = (af == AF_INET6 && IS_LINKLOCAL6(addr));
 			name = ifa_ifname(ifa, buf);
-			if (is_monitored(ifaces, count, name))
-				want = ll ? 0 : 1;
-			else if (pass < 2 || ll ||
-			    (af == AF_INET && IS_LINKLOCAL4(addr)))
-				continue;
-			else
-				want = monitored_lower(ifaces, count, name,
-				    lower) ? 2 : 3;
-			if (want != pass)
+			if (ll == pass || !is_monitored(ifaces, count, name))
 				continue;
 
 			if (own_ip_count >= MAX_LOCAL_IPS) {
@@ -801,27 +788,20 @@ capture_add_own_mac(const uint8_t *mac)
 }
 
 /*
- * Whether the station at ip with mac is the host itself: it holds ip on
- * one of its interfaces, and mac is the address of one of them. Its
- * frames are seen on a monitored interface whichever of its interfaces
- * on that link holds the address: a bridge above a monitored port, a
- * macvlan on it. The same address used by another station, when the
- * host holds it in another routing domain, is not the host's.
+ * Whether the station at ip with mac is on this host: mac is the address
+ * of one of its interfaces, be it a bridge above a monitored port or a
+ * macvlan on it. The host never receives the probes it sends itself, so
+ * they tell nothing about such a station, neither for an address of the
+ * host nor for one of an ipvlan container, which shares the MAC, or one
+ * the host answers for by proxy ARP.
  */
 static int
 is_own(int af, const uint8_t *ip, const uint8_t *mac, const char *iface)
 {
-	int alen = ip_len(af), held = 0, here = 0;
-
-	for (int i = 0; i < own_ip_count; i++) {
-		if (own_ips[i].af == af &&
-		    memcmp(own_ips[i].ip, ip, alen) == 0) {
-			held = 1;
-			here |= strcmp(own_ips[i].iface, iface) == 0;
-		}
+	for (int i = 0; i < own_mac_count; i++) {
+		if (memcmp(own_macs[i], mac, 6) == 0)
+			return 1;
 	}
-	if (!held)
-		return 0;
 #if defined(__FreeBSD__)
 	/* a carp virtual MAC (RFC 5798) for an address held on the interface
 	 * where it was seen: FreeBSD carp has no interface of its own, and
@@ -829,16 +809,18 @@ is_own(int af, const uint8_t *ip, const uint8_t *mac, const char *iface)
 	 * MAC no interface lists. Not for one held elsewhere, as an LVS real
 	 * server holds the address of its director on lo. Elsewhere the
 	 * virtual MAC is that of a macvlan or carp interface. */
-	if (here && mac[0] == 0x00 && mac[1] == 0x00 && mac[2] == 0x5e &&
-	    mac[3] == 0x00 && (mac[4] == 0x01 || mac[4] == 0x02))
-		return 1;
-#else
-	(void)here;
-#endif
-	for (int i = 0; i < own_mac_count; i++) {
-		if (memcmp(own_macs[i], mac, 6) == 0)
-			return 1;
+	if (mac[0] == 0x00 && mac[1] == 0x00 && mac[2] == 0x5e &&
+	    mac[3] == 0x00 && (mac[4] == 0x01 || mac[4] == 0x02)) {
+		for (int i = 0; i < own_ip_count; i++) {
+			if (own_ips[i].af == af &&
+			    memcmp(own_ips[i].ip, ip, ip_len(af)) == 0 &&
+			    strcmp(own_ips[i].iface, iface) == 0)
+				return 1;
+		}
 	}
+#else
+	(void)af; (void)ip; (void)iface;
+#endif
 	return 0;
 }
 
@@ -1153,11 +1135,9 @@ capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 }
 
 /*
- * is_own() on the interface addresses read again, at most once a second,
- * for the station at ip with mac seen on iface:
- * an address the host took since the last periodic refresh, as a VRRP
- * router takes its virtual addresses, is its own before that refresh
- * finds it, and one it gave back at a failback no longer is.
+ * is_own() for the station at ip with mac seen on iface, on the addresses
+ * read again, at most once a second: a MAC address the host took since the
+ * last periodic refresh is its own before that refresh finds it.
  */
 int
 capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,

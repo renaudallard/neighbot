@@ -98,7 +98,6 @@ test_own_ip(void)
 {
 	uint8_t ip4[4] = { 192, 168, 1, 1 };
 	uint8_t ip4_other[4] = { 10, 0, 0, 1 };
-	uint8_t ip4_tun[4] = { 10, 9, 0, 1 };
 	uint8_t ip6[16] = { 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
 	                     0, 0, 0, 0, 0, 0, 0, 0x01 };
 	uint8_t ip6_other[16] = { 0x20, 0x01, 0x0d, 0xb9, 0, 0, 0, 0,
@@ -110,44 +109,29 @@ test_own_ip(void)
 
 	capture_reset_own_ips();
 
-	/* no own IPs configured. should return 0 */
+	/* no own MACs known. should return 0 */
 	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0, "eth0") == 0,
-	       "no own IPs, should not match");
+	       "no own MACs, should not match");
 
 	capture_add_own_ip("eth0", AF_INET, ip4);
 	capture_add_own_ip("br0", AF_INET6, ip6);
 	capture_add_own_mac(mac0);
 	capture_add_own_mac(mac1);
 
-	/* a link-local with a KAME-embedded scope id matches the address
-	 * as seen on the wire */
-	{
-		uint8_t kame[16] = { 0xfe, 0x80, 0x00, 0x03, 0, 0, 0, 0,
-		                     0, 0, 0, 0, 0, 0, 0, 0x77 };
-		uint8_t wire[16] = { 0xfe, 0x80, 0x00, 0x00, 0, 0, 0, 0,
-		                     0, 0, 0, 0, 0, 0, 0, 0x77 };
-
-		capture_add_own_ip("eth0", AF_INET6, kame);
-		ASSERT(capture_is_own_fresh(AF_INET6, wire, mac0, "eth0") == 1,
-		       "scoped link-local should match the wire address");
-	}
-
+	/* the MAC of any of the host's interfaces is the host's, with an
+	 * address it holds or with another, as of an ipvlan container or
+	 * one it answers for by proxy ARP; another station using an address
+	 * the host also holds, as in another routing domain, is not */
 	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac0, "eth0") == 1,
-	       "192.168.1.1 should be own IP");
-	ASSERT(capture_is_own_fresh(AF_INET, ip4_other, mac0, "eth0") == 0,
-	       "10.0.0.1 should not be own IP");
-	ASSERT(capture_is_own_fresh(AF_INET6, ip6, mac1, "eth0") == 1,
-	       "2001:db8::1 should be own IP");
-	ASSERT(capture_is_own_fresh(AF_INET6, ip6_other, mac1, "eth0") == 0,
-	       "2001:db9::1 should not be own IP");
-
-	/* the host answers for an address with the MAC of any of its
-	 * interfaces, but another station using an address the host also
-	 * holds, as in another routing domain, is not the host */
+	       "a held address from an own MAC should be own");
 	ASSERT(capture_is_own_fresh(AF_INET, ip4, mac1, "eth0") == 1,
-	       "an own IP from another own MAC should be own");
+	       "a held address from another own MAC should be own");
+	ASSERT(capture_is_own_fresh(AF_INET, ip4_other, mac0, "eth0") == 1,
+	       "an address not held from an own MAC should be own");
+	ASSERT(capture_is_own_fresh(AF_INET6, ip6_other, mac1, "eth0") == 1,
+	       "an IPv6 address not held from an own MAC should be own");
 	ASSERT(capture_is_own_fresh(AF_INET, ip4, peer, "eth0") == 0,
-	       "an own IP from a foreign MAC should not be own");
+	       "a held address from a foreign MAC should not be own");
 
 	/* on FreeBSD, a carp virtual MAC answers for an address the host
 	 * holds on the interface where it is seen, as carp does on the
@@ -177,15 +161,10 @@ test_own_ip(void)
 		       "an address not held should not be own from VRRP");
 	}
 
-	/* an address held by an interface without a MAC, as a tunnel, is
-	 * the host's from the MAC of another of its interfaces, and the
-	 * zero MAC is never the host's */
-	capture_add_own_ip("tun0", AF_INET, ip4_tun);
+	/* the zero MAC of a tunnel or loopback is never the host's */
 	capture_add_own_mac(none);
-	ASSERT(capture_is_own_fresh(AF_INET, ip4_tun, none, "eth0") == 0,
+	ASSERT(capture_is_own_fresh(AF_INET, ip4, none, "eth0") == 0,
 	       "the zero MAC should never be the host's");
-	ASSERT(capture_is_own_fresh(AF_INET, ip4_tun, mac0, "eth0") == 1,
-	       "an address without a MAC from an own MAC should be own");
 
 	/* reset clears all */
 	capture_reset_own_ips();

@@ -149,18 +149,28 @@ IPv4 probe of an address only in the subnet of a skipped macvlan device
 or carp interface, unless the interface has an address inside that
 subnet, as a host filtering by reverse path drops a request from an
 address it has no route to on that link.
-Link-local addresses are excluded from probing, and so are the
-host's own: an address that one of its interfaces holds, monitored or
-not, used by a station with the MAC address of one of its interfaces,
-or, on
-.Fx ,
+Link-local addresses are excluded from probing, and so is any station
+with the MAC address of one of the host's interfaces, monitored or not,
+as the host never receives its own probes: the host itself, its ipvlan
+containers, and those it answers for by proxy ARP.
+On
+.Fx
 a carp virtual MAC address for an address held on the interface where
-it is seen, as carp uses it on the parent.
-At most 256 of the host's addresses and 4096 of its MAC addresses are
-kept, those of the monitored interfaces first; a full table is logged.
+it is seen counts too, as carp uses it on the parent.
+At most 256 addresses of the monitored interfaces, as probe sources, and
+4096 of the host's MAC addresses are kept, those of the monitored
+interfaces first; a full table is logged.
+.Pp
 This flag makes
 .Nm
 purely passive.
+It is also meant for a host whose guests have MAC addresses of their own
+but do not receive its probes, and would be reported as moved while they
+are alive: containers on a macvlan interface in another network
+namespace, or, on Linux, virtual machines on the other ports of a bridge
+when
+.Fl i
+names one of its ports instead of the bridge.
 .Pp
 When an IPv6 temporary address (RFC 4941) rotates, the new address
 is not reported as a new station, unless it is derived from another MAC
@@ -365,12 +375,10 @@ which case that is also reported as a changed station.
 If the probed interface has no link (or is gone) when the probes time
 out, they could not have been answered, and the probe is cancelled
 instead.
-So is the probe of an address the host has taken since it last read
-its addresses, as a VRRP router takes its virtual ones: the host never
-answers its own probes.
-The host's addresses are read again, at most once a second, before a
-probe is skipped as one of its own and before a timeout is reported,
-so an address it has just taken or given back counts as it is now.
+So is the probe of a station whose MAC address the host has taken
+meanwhile: the host never receives its own probes.
+The host's interfaces are read again, at most once a second, before a
+probe is scheduled and before a timeout is reported.
 .El
 .Sh OBSOLETE ADDRESS CLEANUP
 .Nm

@@ -224,30 +224,32 @@ request from an address it has no route to on that link.
 | Probe timed out | Device moved to new IP | Log + email |
 | Another MAC answers at the old IP | Device moved, its old IP taken over (also reported as changed) | Log + email |
 | Probe timed out with the link down | Unknown (probes were not delivered) | Log only |
-| Probe timed out for an address the host took since it last read its addresses | Not a move (the host never answers its own probes) | Log only |
+| Probe timed out for a station whose MAC the host has taken meanwhile | Not a move (the host never receives its own probes) | Log only |
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
 since every IPv6 interface has one alongside its global address, and so
 are IPv6 addresses not derived from the MAC (EUI-64), as a device leaves
 its temporary ones behind all the time (see below).
-The host's own addresses are also excluded, preventing false "moved"
-alerts when it has multiple IPs across VLANs or other interfaces, or
-virtual addresses (keepalived, carp): an address is the host's own when
-one of its interfaces holds it and the station using it has the MAC of one
-of its interfaces, whether that interface is monitored or its frames only
-pass through a monitored one (a macvlan or carp interface, a bridge or
-bond above a monitored port), or, on FreeBSD, a carp virtual MAC for an
-address held on the interface where it is seen, as carp uses it on the
-parent without an interface of its own. The same address used by another
-station on the link, as when the host holds it in another routing domain
-or VRF, is probed like any other. The addresses are read again, at most
-once a second, before a probe is scheduled and before a timeout is
-reported as a move, so that one the host has just taken or given back, as
-a VRRP router does with its virtual addresses, counts as it is now. At
-most 256 of the host's addresses and 4096 of its MAC addresses are kept,
+The host never receives the probes it sends, so a station with the MAC of
+one of the host's interfaces is not probed either, whether that interface
+is monitored or its frames only pass through a monitored one (a macvlan or
+carp interface, a bridge or bond above a monitored port). This covers the
+host's own addresses, virtual ones included (keepalived, carp), and those
+of its ipvlan containers or the ones it answers for by proxy ARP; none of
+them is ever reported as moved. On FreeBSD it also covers a carp virtual
+MAC for an address held on the interface where it is seen, as carp uses it
+on the parent without an interface of its own. The interfaces are read
+again, at most once a second, before a probe is scheduled and before a
+timeout is reported as a move. At most 256 addresses of the monitored
+interfaces, as probe sources, and 4096 MAC addresses of the host are kept,
 those of the monitored interfaces first, and a full table is logged.
 
-Disable probing with `-p` for purely passive monitoring.
+Disable probing with `-p` for purely passive monitoring, and on a host
+whose guests have MACs of their own but do not receive its probes, as they
+would be reported as moved while they are alive: containers on a macvlan
+interface in another network namespace, or, on Linux, virtual machines on
+the other ports of a bridge when `-i` names one of its ports instead of
+the bridge.
 
 **IPv6 temporary addresses (RFC 4941):** When a device using privacy
 extensions rotates its temporary address, neighbot detects that the same

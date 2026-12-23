@@ -268,7 +268,8 @@ send_probe(struct probe *p, struct iface *ifp)
 
 	/* Send from one of our own addresses. A zero source is what a
 	 * duplicate address check looks like, and a host that is just
-	 * bringing up the probed address would give it up. */
+	 * bringing up the probed address would give it up. This also reads
+	 * the MAC address of the interface again. */
 	capture_probe_src(ifp->name, p->af, p->ip, src);
 	if (p->af == AF_INET) {
 		len = build_arp_request(pkt, sizeof(pkt),

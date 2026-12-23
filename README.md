@@ -239,7 +239,8 @@ of its ipvlan containers or the ones it answers for by proxy ARP; none of
 them is ever reported as moved. On FreeBSD it also covers a carp virtual
 MAC for an address held on the interface where it is seen, as carp uses it
 on the parent without an interface of its own. The interfaces are read
-again, at most once a second, before a probe is scheduled and before a
+again, at most once a second, before a probe is scheduled, before each of
+its tries, so that none carries an address given up meanwhile, and before a
 timeout is reported as a move. At most 256 addresses of the monitored
 interfaces, as probe sources, and 4096 MAC addresses of the host are kept,
 those of the monitored interfaces first, and a full table is logged.

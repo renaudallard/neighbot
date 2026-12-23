@@ -107,6 +107,8 @@ static int learned_count;
 static struct iface *mon_ifaces;
 static int mon_count;
 
+static int refresh_limited(void);
+
 #if defined(__linux__)
 static int macvlan_lower(const char *, char [IF_NAMESIZE]);
 #elif defined(__OpenBSD__)
@@ -683,7 +685,10 @@ capture_add_own_ip(const char *iface, int af, const uint8_t *ip)
  * neighbours' entry for it to that MAC. A target only in the subnet of
  * such an interface gets an address of iface inside that subnet, or else
  * zeros too: a host filtering by reverse path drops a request from an
- * address it has no route to on that link.
+ * address it has no route to on that link. The addresses are read again
+ * first, at most once a second: an address given up between two tries, as
+ * a VRRP router hands over the virtual one, would be taken back from its
+ * new holder in the caches of the whole link.
  */
 int
 capture_probe_src(const char *iface, int af, const uint8_t *target,
@@ -692,6 +697,7 @@ capture_probe_src(const char *iface, int af, const uint8_t *target,
 	int alen = ip_len(af);
 	int found = 0;
 
+	refresh_limited();
 	memset(src, 0, 16);
 	if (af == AF_INET) {
 		const struct subnet *up = NULL;

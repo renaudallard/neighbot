@@ -378,7 +378,8 @@ instead.
 So is the probe of a station whose MAC address the host has taken
 meanwhile: the host never receives its own probes.
 The host's interfaces are read again, at most once a second, before a
-probe is scheduled and before a timeout is reported.
+probe is scheduled, before each of its tries and before a timeout is
+reported.
 .El
 .Sh OBSOLETE ADDRESS CLEANUP
 .Nm

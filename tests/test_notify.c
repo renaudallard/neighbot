@@ -204,6 +204,29 @@ test_reap_at_cap(void)
 	return 0;
 }
 
+/* A message and its newline are written at once, or those of children
+ * that share stderr get in between. */
+static int
+test_log_line(void)
+{
+	char buf[64] = "";
+	int s[2], err;
+
+	ASSERT(socketpair(AF_UNIX, SOCK_DGRAM, 0, s) == 0, "socketpair");
+	err = dup(STDERR_FILENO);
+	ASSERT(err >= 0 && dup2(s[1], STDERR_FILENO) >= 0, "dup");
+	log_err("a %s", "line");
+	recv(s[0], buf, sizeof(buf) - 1, MSG_DONTWAIT);
+	dup2(err, STDERR_FILENO);
+	close(err);
+	close(s[0]);
+	close(s[1]);
+	ASSERT(strcmp(buf, "a line\n") == 0, "a log line takes two writes");
+
+	printf("  log line: ok\n");
+	return 0;
+}
+
 /* A child ended by its alarm is logged, as its mail may be lost, but not
  * one that ends by itself or is stopped with the daemon. */
 static int
@@ -375,8 +398,10 @@ main(void)
 	int rc = 0;
 
 	cfg.quiet = 1;
+	log_init("test_notify", 0, 1);
 
 	printf("test_notify:\n");
+	rc |= test_log_line();
 	rc |= test_format_delta();
 	rc |= test_format_timestamp();
 	/* as reset_signals() does for the daemon: an ignored SIGCHLD

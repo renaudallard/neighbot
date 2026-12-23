@@ -40,10 +40,17 @@ static int errors_only;
 void
 log_init(const char *name, int syslog_mode, int stderr_errors)
 {
+	static char line[1024];
+
 	use_syslog = syslog_mode;
 	err_stderr = stderr_errors;
 	if (use_syslog)
 		openlog(name, LOG_PID | LOG_NDELAY, LOG_DAEMON);
+	else {
+		/* write a message and its newline at once: unbuffered,
+		 * those of the notification children get in between */
+		setvbuf(stderr, line, _IOLBF, sizeof(line));
+	}
 }
 
 /* Drop every message but errors, as for a report, which cron would

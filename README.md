@@ -373,10 +373,13 @@ later.
 neighbot exits with status 1 when the interface given
 with `-i`, or the last monitored one, disappears. The systemd unit then
 restarts it (giving up after 10 failures within 10 minutes, so a permanent
-error does not loop forever); under OpenBSD rc.d, restart it with `rcctl`.
+error does not loop forever).
 When the interface stays away, the unit gives up after about 50 seconds.
 Once it is back, run `sudo systemctl reset-failed neighbot` and
 `sudo systemctl start neighbot`.
+Under OpenBSD rc.d, run `doas rcctl restart neighbot`: `rcctl start` does
+nothing while a notification child of the old daemon still runs, for up to
+two minutes.
 
 <details>
 <summary><b>Linux (systemd)</b></summary>

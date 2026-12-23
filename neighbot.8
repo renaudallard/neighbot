@@ -568,7 +568,10 @@ rc.d script
 .Pq Ox .
 Run
 .Ic rcctl restart neighbot
-after changing its flags.
+after changing its flags, and also when the daemon has ended by itself:
+.Ic rcctl start
+does nothing while a notification child of the old daemon still runs, for
+up to two minutes.
 .El
 .Sh SECURITY
 .Nm

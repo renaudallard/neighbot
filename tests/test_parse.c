@@ -168,16 +168,46 @@ void notify_ra_learned(const char *iface, const uint8_t *prefix,
     int prefix_len, const uint8_t *router, uint32_t lifetime)
 { (void)iface; (void)prefix; (void)prefix_len; (void)router; (void)lifetime; }
 
-/* feed a frame as captured, without touching its ICMPv6 checksum */
+static struct bpf_program filter;
+
+/* Compile the capture filter as often as the daemon may, once for each
+ * interface, and keep the last one. */
+static void
+compile_filter(void)
+{
+	pcap_t *p = pcap_open_dead(DLT_EN10MB, SNAP_LEN);
+
+	for (int i = 0; i < MAX_IFACES; i++) {
+		pcap_freecode(&filter);
+		if (p == NULL || pcap_compile(p, &filter, BPF_FILTER, 1,
+		    PCAP_NETMASK_UNKNOWN) < 0) {
+			fprintf(stderr, "FAIL: capture filter %d: %s\n",
+			    i + 1, p ? pcap_geterr(p) : "no handle");
+			exit(1);
+		}
+	}
+	pcap_close(p);
+}
+
+/* Feed a frame as captured, without touching its ICMPv6 checksum. One
+ * that the parser records or reports must pass the capture filter. */
 static void
 feed_raw(const char *iface, const uint8_t *pkt, size_t len)
 {
 	struct pcap_pkthdr hdr;
+	int reports = notify_bogon_calls + notify_fragment_calls;
 
 	memset(&hdr, 0, sizeof(hdr));
 	hdr.caplen = len;
 	hdr.len    = len;
+	save = 0;
 	parse_packet((u_char *)iface, &hdr, pkt);
+	if ((save || notify_bogon_calls + notify_fragment_calls > reports) &&
+	    !pcap_offline_filter(&filter, &hdr, pkt)) {
+		fprintf(stderr, "FAIL: the capture filter drops a frame that "
+		    "the parser uses\n");
+		exit(1);
+	}
 }
 
 /* feed a frame with its ICMPv6 checksum set, as the test frames are
@@ -2271,6 +2301,7 @@ main(void)
 	cfg.quiet = 1;
 	cfg.probe = 0;
 	db_init();
+	compile_filter();
 
 	test_arp_request();
 	test_arp_reply();
@@ -2325,6 +2356,7 @@ main(void)
 	test_multiple_then_cleanup();
 
 	db_free();
+	pcap_freecode(&filter);
 	printf("test_parse: all tests passed\n");
 	return 0;
 }

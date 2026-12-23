@@ -70,30 +70,35 @@
 
 /* ARP, ND (RS, RA, NS, NA, Redirect) right after the IPv6 header, and
  * IPv6 packets starting with a hop-by-hop, routing or destination
- * options header, or the first fragment of a packet, which the parser
- * walks to find ND behind them; the same inside an 802.1Q or 802.1ad
- * priority tag (VLAN ID 0), and any frame with two such tags or more,
- * which the parser unwraps. A vlan clause shifts the offsets of every
- * primitive after it, so each must come last. */
+ * options header, or the first fragment of a packet (offset 0, in the
+ * upper 13 bits of the field), which the parser walks to find ND behind
+ * them; the same inside an 802.1Q or 802.1ad priority tag (VLAN ID 0),
+ * and any frame with two such tags or more, which the parser unwraps. A
+ * vlan clause shifts the offsets of every primitive after it, so each
+ * must come last. No & or other arithmetic: with every such operator
+ * OpenBSD's libpcap loses one of the 16 registers it has for all the
+ * filters of a process, and those of further interfaces do not compile. */
 #define BPF_NDP    "(icmp6 and ip6[40] >= 133 and ip6[40] <= 137)"
 #define BPF_EXTHDR "(ip6 and (ip6[6] == 0 or ip6[6] == 43 or ip6[6] == 60 " \
-	"or (ip6[6] == 44 and ip6[42:2] & 0xfff8 == 0)))"
+	"or (ip6[6] == 44 and ip6[42:2] < 8)))"
 #define BPF_MATCH  "arp or " BPF_NDP " or " BPF_EXTHDR
 #if defined(__OpenBSD__)
 /* The vlan keyword of OpenBSD's libpcap keeps the offsets it shifts in
  * static state that is never reset, so only the first filter compiled
  * looks inside the tag; every vlan keyword tests the outer tag, and
  * 802.1ad is unknown. Test the tags at absolute offsets instead: the
- * match moved past one priority tag, or a second priority tag. */
+ * match moved past one priority tag, or a second priority tag. Of the
+ * VLAN ID only the lower byte is compared: the parser drops the IDs that
+ * are a multiple of 256. */
 #define BPF_FILTER BPF_MATCH " or " \
 	"((ether[12:2] == 0x8100 or ether[12:2] == 0x88a8) and " \
-	"ether[14:2] & 0x0fff == 0 and (ether[16:2] == 0x0806 or " \
+	"ether[15] == 0 and (ether[16:2] == 0x0806 or " \
 	"(ether[16:2] == 0x86dd and ((ether[24] == 58 and " \
 	"ether[58] >= 133 and ether[58] <= 137) or ether[24] == 0 or " \
 	"ether[24] == 43 or ether[24] == 60 or (ether[24] == 44 and " \
-	"ether[60:2] & 0xfff8 == 0))) or " \
+	"ether[60:2] < 8))) or " \
 	"((ether[16:2] == 0x8100 or ether[16:2] == 0x88a8) and " \
-	"ether[18:2] & 0x0fff == 0)))"
+	"ether[19] == 0)))"
 #else
 #define BPF_FILTER BPF_MATCH " or (vlan 0 and (" BPF_MATCH " or vlan 0))"
 #endif

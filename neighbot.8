@@ -173,6 +173,11 @@ of the same address family to determine whether the device moved
 (old IP dead) or has multiple addresses (both active).
 Dual-stack hosts are not probed across IPv4/IPv6, and of the IPv6
 addresses only those derived from the MAC address (EUI-64) are probed.
+At most 32 addresses are probed at a time: when more hosts change address
+at once, the other old addresses are not probed and stay in the database,
+and
+.Sq probe: no free slots
+is logged.
 Probes are sent from the interface's own address, the link-local one
 for IPv6, since a probe from the zero address looks like duplicate
 address detection to a host that is bringing up the probed address.

@@ -239,6 +239,10 @@ that goes for the carp addresses of the interface itself.
 | Probe timed out with the link down | Unknown (probes were not delivered) | Log only |
 | Probe timed out for a station whose MAC the host has taken meanwhile | Not a move (the host never receives its own probes) | Log only |
 
+At most 32 addresses are probed at a time. When more hosts change address
+at once, the other old addresses are not probed and stay in the database;
+the log then says `probe: no free slots`.
+
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
 since every IPv6 interface has one alongside its global address, and so
 are IPv6 addresses not derived from the MAC (EUI-64), as a device leaves

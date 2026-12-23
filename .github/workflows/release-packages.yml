@@ -181,7 +181,8 @@ jobs:
 
 
           def latest_ubuntu_lts():
-              v = _ubuntu_pick("https://changelogs.ubuntu.com/meta-release-lts", want_lts=True)
+              # not meta-release-lts, which lists a new LTS months late
+              v = _ubuntu_pick("https://changelogs.ubuntu.com/meta-release", want_lts=True)
               if not v:
                   raise ValueError("no supported LTS release listed")
               return v

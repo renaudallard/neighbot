@@ -118,7 +118,7 @@ sudo make uninstall
 ### Pre-built packages
 
 Packages are built automatically for each GitHub release and attached as
-release assets. Supported distributions:
+release assets. They are for amd64 (x86_64) only. Supported distributions:
 
 | Format | Distributions |
 |--------|---------------|

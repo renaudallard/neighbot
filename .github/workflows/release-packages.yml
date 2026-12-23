@@ -1275,7 +1275,7 @@ jobs:
             pkg_create \
               -B "$(pwd)/stage" \
               -p /usr/local \
-              -A "*" \
+              -A amd64 \
               -d openbsd/DESCR \
               -D COMMENT="network neighbor monitoring daemon" \
               -D MAINTAINER="Renaud Allard <renaud@allard.it>" \

@@ -1,6 +1,7 @@
 /*
  * Fuzz target for parse_packet().
- * Feeds raw Ethernet frames into the ARP/NDP parser.
+ * Feeds raw Ethernet frames into the ARP/NDP parser. parse.c is included
+ * to see its copy of the frame.
  *
  * Build: make fuzz_parse (from project root)
  * Run:   ./fuzz_parse -close_fd_mask=2 [-max_total_time=60]
@@ -11,10 +12,9 @@
 #include <string.h>
 #include <signal.h>
 #include <pcap.h>
+#include <sanitizer/asan_interface.h>
 
-#include "../neighbot.h"
-#include "../db.h"
-#include "../parse.h"
+#include "../parse.c"
 #include "../tests/nd_cksum.h"
 
 /* globals required by the linker */
@@ -145,6 +145,11 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		nd_fix_cksum(buf, size);
 		data = buf;
 	}
+	/* make the rest of the parser's copy unreadable, or a read past the
+	 * end of a short frame would only find the bytes of an earlier one */
+	ASAN_UNPOISON_MEMORY_REGION(frame, sizeof(frame));
+	if (size < sizeof(frame))
+		ASAN_POISON_MEMORY_REGION(frame + size, sizeof(frame) - size);
 	parse_packet((u_char *)"fuzz0", &hdr, data);
 
 	/* reset DB so entries do not accumulate across iterations */

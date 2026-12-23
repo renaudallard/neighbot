@@ -26,6 +26,8 @@ jobs:
       - name: Run
         run: |
           mkdir -p corpus
+          # fuzz_dbload does not find a valid row by itself
+          printf '192.168.1.1,aa:bb:cc:dd:ee:ff,eth0,2026-02-23T14:30:00,2026-02-23T15:12:00,00:00:00:00:00:00\n' > corpus/row
           if [ "${{ github.event_name }}" = "schedule" ]; then
             duration=7200
           else

@@ -242,32 +242,33 @@ test_build_ndp_ns_src(void)
 	};
 	uint8_t target_ip6[16] = {
 		0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
-		0, 0, 0, 0, 0, 0x12, 0x34, 0x56
+		0, 0, 0, 0, 0, 0x12, 0x3f, 0x88
 	};
-	uint8_t sol_mc[16] = { 0xff, 0x02, 0, 0, 0, 0, 0, 0,
-	                       0, 0, 0, 0x01, 0xff, 0x34, 0x56, 0 };
+	/* the whole frame, with a checksum that icmp6_checksum() did not
+	 * work out: the test frames of the parser get theirs from it too.
+	 * The sum of these addresses carries twice. */
+	static const uint8_t want[86] = {
+		0x33, 0x33, 0xff, 0x12, 0x3f, 0x88,     /* Ethernet */
+		0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x86, 0xdd,
+		0x60, 0, 0, 0, 0, 32, 58, 255,          /* IPv6 */
+		0xfe, 0x80, 0, 0, 0, 0, 0, 0,
+		0x02, 0x11, 0x22, 0xff, 0xfe, 0x33, 0x44, 0x55,
+		0xff, 0x02, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0x01, 0xff, 0x12, 0x3f, 0x88,
+		135, 0, 0xff, 0xfd, 0, 0, 0, 0,         /* NS */
+		0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0x12, 0x3f, 0x88,
+		1, 1, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55
+	};
 	int len;
-
-	sol_mc[13] = 0x12;
-	sol_mc[14] = 0x34;
-	sol_mc[15] = 0x56;
 
 	len = build_ndp_ns(buf, 85, src_mac, src_ip6, target_ip6);
 	ASSERT(len == -1, "NS with option should not fit 85 bytes");
 
 	len = build_ndp_ns(buf, sizeof(buf), src_mac, src_ip6, target_ip6);
 	ASSERT(len == 86, "NS with source should be 86 bytes");
-	ASSERT(buf[18] == 0x00 && buf[19] == 32,
-	       "payload length should be 32");
-	ASSERT(buf[21] == 255, "hop limit should be 255");
-	ASSERT(memcmp(buf + 22, src_ip6, 16) == 0,
-	       "IPv6 source should be the link-local address");
-	ASSERT(buf[78] == 1 && buf[79] == 1,
-	       "Source LLA option type 1 length 1");
-	ASSERT(memcmp(buf + 80, src_mac, 6) == 0,
-	       "Source LLA should be local MAC");
-	ASSERT(icmp6_checksum(src_ip6, sol_mc, buf + 54, 32) == 0,
-	       "NS checksum with source should verify to 0");
+	ASSERT(memcmp(buf, want, sizeof(want)) == 0,
+	       "NS with source should be the frame hosts answer");
 
 	printf("  build_ndp_ns_src: ok\n");
 	return 0;

@@ -362,7 +362,10 @@ off-link or spoofed advertisements are dropped. A rogue RA sent by an
 on-link attacker can still suppress bogon alerts for the prefix it
 announces. The first-learn notification surfaces that event, and
 deployments that already run RA-Guard or similar L2 filtering retain
-protection. Prefixes shorter than /48 are ignored (and logged), so a
+protection. When the host itself takes an address from the RA and a frame
+from outside the interface's subnets comes right before it, the prefix may
+already count as configured: it is then logged, but not mailed.
+Prefixes shorter than /48 are ignored (and logged), so a
 rogue RA cannot whitelist a wide slice of the address space with a single
 short prefix.
 

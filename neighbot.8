@@ -432,6 +432,9 @@ A rogue RA sent by an on-link attacker can still suppress bogon alerts
 for the prefix it announces.
 The first-learn notification is intended to surface that event so the
 operator can investigate.
+When the host itself takes an address from the RA and a frame from outside
+the interface's subnets comes right before it, the prefix may already count
+as configured: it is then logged, but not mailed.
 .It moved
 A MAC address is seen at a new IP address while it no longer responds to
 probes of its old IP (requires active probing).

@@ -253,7 +253,9 @@ Disable probing with `-p` for purely passive monitoring.
 extensions rotates its temporary address, neighbot detects that the same
 MAC already has a non-EUI-64 address in the same /64 prefix on the same
 interface and suppresses
-the "new station" email. Older temporary addresses are not dropped at that
+the "new station" email, unless the new address is derived from another MAC
+(`ff:fe` in the middle), as that of an absent station may be. Older
+temporary addresses are not dropped at that
 point, since a spoofed address from the owner's MAC could otherwise clear
 the way for another MAC to take one over unreported. Nor is any
 non-EUI-64 address probed, whether the device rotates its address, changes

@@ -239,9 +239,11 @@ handle_event(int event, int af, const uint8_t *ip, const uint8_t *mac,
 		 * spoofed new address from the owner's MAC would
 		 * otherwise remove the owner's entry, letting another
 		 * MAC take it over as a new address without a changed
-		 * alert. The stale-temporary sweep reaps them. */
+		 * alert. The stale-temporary sweep reaps them. An address
+		 * derived from another MAC (ff:fe in the middle) is not a
+		 * temporary one: it may be that of an absent station. */
 		int temp_rotate = (af == AF_INET6 &&
-		    !is_eui64(ip, mac) &&
+		    !(ip[11] == 0xff && ip[12] == 0xfe) &&
 		    db_has_temp_in_prefix(mac, ip, iface));
 
 		if (temp_rotate) {

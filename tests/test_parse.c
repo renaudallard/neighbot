@@ -903,6 +903,16 @@ test_temp_takeover(void)
 		exit(1);
 	}
 
+	/* nor is the EUI-64 address of another station a temporary one */
+	notify_new_calls = 0;
+	feed_na(attacker, "fd00::ff:fe00:a");
+	if (notify_new_calls != 1) {
+		fprintf(stderr, "FAIL: the EUI-64 address of another station "
+		    "raised %d new station alerts, want 1\n",
+		    notify_new_calls);
+		exit(1);
+	}
+
 	cfg.quiet = saved_quiet;
 	db_free();
 	db_init();

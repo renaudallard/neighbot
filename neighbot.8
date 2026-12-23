@@ -163,7 +163,8 @@ This flag makes
 purely passive.
 .Pp
 When an IPv6 temporary address (RFC 4941) rotates, the new address
-is not reported as a new station.
+is not reported as a new station, unless it is derived from another MAC
+address (ff:fe in the middle), as that of an absent station may be.
 The older ones are left to the stale non-EUI-64 sweep (see
 .Sx OBSOLETE ADDRESS CLEANUP ) :
 probed, each would be reported as moved.

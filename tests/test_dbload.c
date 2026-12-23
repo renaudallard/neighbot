@@ -24,8 +24,11 @@ volatile sig_atomic_t  save;
 #define TEST_TMP  "tmp/test_dbload.tmp"
 #define TEST_TMP2 "tmp/test_dbload2.tmp"
 
-/* time() as db.c sees it: the real clock moved by clock_step, to step
- * the wall clock */
+/* time() as db.c sees it: the real clock moved by clock_base to a fixed
+ * date, so that neither the age of a row nor a change from or to summer
+ * time depends on the day the tests run, and by clock_step, to step the
+ * wall clock */
+static time_t clock_base;
 static time_t clock_step;
 
 time_t
@@ -36,7 +39,7 @@ time(time_t *tp)
 
 	if (clock_gettime(CLOCK_REALTIME, &ts) < 0)
 		abort();
-	t = ts.tv_sec + clock_step;
+	t = ts.tv_sec + clock_base + clock_step;
 	if (tp != NULL)
 		*tp = t;
 	return t;
@@ -911,6 +914,12 @@ test_embedded_nul_line(void)
 int
 main(void)
 {
+	struct tm noon = { .tm_year = 126, .tm_mon = 5, .tm_mday = 15,
+	    .tm_hour = 12, .tm_isdst = -1 };
+
+	/* the tests start at noon on 15 June 2026 */
+	clock_base = mktime(&noon) - time(NULL);
+
 	cfg.quiet = 1;
 	mkdir("tmp", 0755);
 

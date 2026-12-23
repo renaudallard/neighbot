@@ -43,7 +43,7 @@
 #define DEFAULT_SENDMAIL "/usr/sbin/sendmail"
 #define OPENBSD_OUIFILE  "/usr/local/share/arp-scan/ieee-oui.txt"
 
-#define HT_BUCKETS      1024
+#define HT_BUCKETS      1021                /* a prime, see hash_seed */
 #define MAX_ENTRIES      100000
 #define MAX_IFACES       64
 #define SNAP_HDR         32                 /* Ethernet header and tags */

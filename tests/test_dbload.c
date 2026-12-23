@@ -1,6 +1,7 @@
 /*
  * Test harness for db_load / db_save / db_free.
  * Exercises the CSV database with known inputs.
+ * db.c is included to see its hash functions.
  * Designed to run under valgrind for leak checking.
  */
 
@@ -13,8 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../neighbot.h"
-#include "../db.h"
+#include "../db.c"
 
 /* globals required by the linker */
 struct config          cfg;
@@ -431,6 +431,43 @@ test_mac_cap_load(void)
 		fprintf(stderr, "FAIL: load kept %d entries under one MAC, "
 		    "want %d\n", r, MAX_PER_MAC);
 		exit(1);
+	}
+}
+
+/* Keys that differ only in the two top bits of their bytes, which anyone
+ * on the link can send, are spread over the buckets like others: every
+ * packet walks a chain, which must not grow with the table. */
+static void
+test_hash_spread(void)
+{
+	static unsigned ips[HT_BUCKETS], macs[HT_BUCKETS];
+
+	for (int seed = 0; seed < 10; seed++) {
+		unsigned most = 0;
+
+		db_init();
+		memset(ips, 0, sizeof(ips));
+		memset(macs, 0, sizeof(macs));
+		for (unsigned i = 0; i < 1U << 14; i++) {
+			uint8_t ip[16] = { 0xfe, 0x80 };
+			unsigned a, m;
+
+			for (int j = 0; j < 7; j++)
+				ip[9 + j] = (uint8_t)((i >> 2 * j & 3) << 6);
+			a = ++ips[hash_key("eth0", AF_INET6, ip)];
+			m = ++macs[mac_hash(ip + 9)];
+			if (a > most)
+				most = a;
+			if (m > most)
+				most = m;
+		}
+		db_free();
+		/* 16 on average */
+		if (most > 160) {
+			fprintf(stderr, "FAIL: %u of 16384 keys in one of %d "
+			    "buckets\n", most, HT_BUCKETS);
+			exit(1);
+		}
 	}
 }
 
@@ -938,6 +975,7 @@ main(void)
 	test_mac_cap();
 	test_mac_cap_load();
 	test_control_bytes_iface();
+	test_hash_spread();
 	test_pre_epoch();
 	test_dirty();
 	test_reappeared();

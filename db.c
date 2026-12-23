@@ -50,7 +50,10 @@ static int          dirty;          /* changed since the last save */
 /* Random per-process seed for both hash indices. The IP and MAC bytes fed
  * to the hashes are attacker-controlled, so a fixed seed would let an
  * on-link attacker precompute colliding keys and degrade a bucket chain to
- * O(entries); a random seed makes that infeasible. */
+ * O(entries). The seed alone does not prevent that: the low bits of the
+ * hash depend only on the low bits of the seed and of each byte, so with a
+ * power of two for HT_BUCKETS, keys that differ in high bits only share a
+ * few buckets whatever the seed is. Modulo a prime all its bits count. */
 static uint32_t     hash_seed = 2166136261u;
 
 static uint32_t

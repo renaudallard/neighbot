@@ -144,6 +144,9 @@ On OpenBSD, vendor names come from the file of the `mac-vendor` package
 (`doas pkg_add mac-vendor`) unless `/var/neighbot/oui.txt` exists; without
 either, alerts show no vendor.
 
+Removing a package, even with `apt purge`, leaves the database and its
+directory `/var/neighbot` in place.
+
 ## Usage
 
 ```

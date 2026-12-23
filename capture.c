@@ -1408,16 +1408,13 @@ on_bridge(const char *name)
 	    (lower_dev(name, lower) && on_bridge(lower));
 }
 
-/*
- * Whether name is a macvlan or macvtap device whose lower device is
- * known, written into lower. macvtap uses the macvlan driver.
- */
+/* Whether driver is the ethtool driver name of interface name. */
 static int
-macvlan_lower(const char *name, char lower[IF_NAMESIZE])
+has_driver(const char *name, const char *driver)
 {
 	struct ethtool_drvinfo info;
 	struct ifreq ifr;
-	int s, found = 0;
+	int s, found;
 
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s < 0)
@@ -1427,11 +1424,38 @@ macvlan_lower(const char *name, char lower[IF_NAMESIZE])
 	snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
 	info.cmd = ETHTOOL_GDRVINFO;
 	ifr.ifr_data = (void *)&info;
-	if (ioctl(s, SIOCETHTOOL, &ifr) == 0 &&
-	    strncmp(info.driver, "macvlan", sizeof(info.driver)) == 0)
-		found = 1;
+	found = ioctl(s, SIOCETHTOOL, &ifr) == 0 &&
+	    strncmp(info.driver, driver, sizeof(info.driver)) == 0;
 	close(s);
-	return found && lower_dev(name, lower);
+	return found;
+}
+
+/*
+ * Whether name is a macvlan or macvtap device whose lower device is
+ * known, written into lower. macvtap uses the macvlan driver.
+ */
+static int
+macvlan_lower(const char *name, char lower[IF_NAMESIZE])
+{
+	return has_driver(name, "macvlan") && lower_dev(name, lower);
+}
+
+/* Whether name is a port of a team device. It is known by the driver of
+ * its master only, as a member of a VRF has a master too. */
+static int
+is_team_port(const char *name)
+{
+	char path[128], master[256];
+	const char *base;
+	ssize_t n;
+
+	snprintf(path, sizeof(path), "/sys/class/net/%s/master", name);
+	n = readlink(path, master, sizeof(master) - 1);
+	if (n < 0)
+		return 0;
+	master[n] = '\0';
+	base = strrchr(master, '/');
+	return base != NULL && has_driver(base + 1, "team");
 }
 #endif
 
@@ -1585,15 +1609,24 @@ capture_open_all(struct iface *ifaces, int max)
 		}
 
 #if defined(__linux__)
-		/* When monitoring all interfaces, skip bridge ports and bond
-		 * slaves: their frames reach the bridge or bond device, which
-		 * is monitored, and capturing on both would report every
+		/* When monitoring all interfaces, skip the ports of a bridge,
+		 * bond or team: their frames reach that device, which is
+		 * monitored, and capturing on both would report every
 		 * station once per port, with probes sent on a port reaching
 		 * only the hosts behind it. */
 		if (!cfg.iface && (sysfs_net_has(dev->name, "brport") ||
-		    sysfs_net_has(dev->name, "bonding_slave"))) {
-			log_msg("skipping %s (bridge port or bond slave)",
+		    sysfs_net_has(dev->name, "bonding_slave") ||
+		    is_team_port(dev->name))) {
+			log_msg("skipping %s (port of a bridge, bond or team)",
 			    dev->name);
+			continue;
+		}
+
+		/* skip the ifb devices of traffic shaping, which receive a
+		 * copy of the frames of another interface; before kernel
+		 * 5.17 they do not name their driver */
+		if (!cfg.iface && has_driver(dev->name, "ifb")) {
+			log_msg("skipping %s (ifb)", dev->name);
 			continue;
 		}
 

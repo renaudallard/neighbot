@@ -316,42 +316,53 @@ test_probe_mark_seen(void)
 	uint8_t mac[6] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 };
 	uint8_t new_ip[4] = { 192, 168, 1, 2 };
 	uint8_t other_mac[6] = { 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff };
+	struct iface ifp;
+
+	memset(&ifp, 0, sizeof(ifp));
+	snprintf(ifp.name, sizeof(ifp.name), "eth0");
+	ifp.handle = pcap_open_dead(DLT_EN10MB, 65535);
+	ASSERT(ifp.handle != NULL, "pcap_open_dead failed");
 
 	probe_reset();
 	moved_calls = multiple_calls = 0;
 
-	/* schedule and mark as answered (same MAC) */
+	/* the station answers, before or after another MAC does */
 	probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0", "eth0");
+	probe_mark_seen(AF_INET, ip, other_mac, "eth0");
+	probe_tick(&ifp, 1);
+	ASSERT(moved_calls == 0 && multiple_calls == 0,
+	       "the answer of another MAC should not resolve a probe");
 	probe_mark_seen(AF_INET, ip, mac, "eth0");
+	probe_tick(&ifp, 1);
+	ASSERT(moved_calls == 0 && multiple_calls == 1,
+	       "answered probe should report multiple IPs");
 
-	/* schedule another and mark as stolen (different MAC) */
-	uint8_t ip2[4] = { 10, 0, 0, 1 };
-	probe_schedule(AF_INET, ip2, mac, AF_INET, new_ip, "eth0", "eth0");
-	probe_mark_seen(AF_INET, ip2, other_mac, "eth0");
-
-	/* no interfaces: an unresolved probe is cancelled, not reported */
-	probe_tick(NULL, 0);
-	ASSERT(multiple_calls == 1, "answered probe should report multiple IPs");
-	ASSERT(moved_calls == 1, "stolen probe should report a move");
-
-	/* the same IP used by another MAC on another link is unrelated */
-	probe_schedule(AF_INET, ip2, mac, AF_INET, new_ip, "eth0", "eth0");
-	probe_mark_seen(AF_INET, ip2, other_mac, "eth1");
-	probe_mark_seen(AF_INET, ip2, mac, "eth1");
-	probe_tick(NULL, 0);
+	/* The same IP in use on another link is unrelated: the station did
+	 * not answer. The move is reported on the interface where the new
+	 * IP was seen, and names the one where the old IP was probed. */
+	probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth1", "eth0");
+	for (int i = 0; i <= PROBE_MAX_TRIES; i++) {
+		ASSERT(moved_calls == 0, "a move should wait for each try");
+		probe_mark_seen(AF_INET, ip, other_mac, "eth0");
+		probe_mark_seen(AF_INET, ip, mac, "eth1");
+		probe_tick(&ifp, 1);
+		fake_now += PROBE_TIMEOUT;
+	}
 	ASSERT(moved_calls == 1 && multiple_calls == 1,
-	       "traffic on another interface should not resolve a probe");
-
-	/* a move is reported on the interface where the new IP was seen,
-	 * and the old entry is dropped from the one it was probed on */
-	probe_reset();
-	probe_schedule(AF_INET, ip2, mac, AF_INET, new_ip, "eth1", "eth0");
-	probe_mark_seen(AF_INET, ip2, other_mac, "eth0");
-	probe_tick(NULL, 0);
-	ASSERT(moved_calls == 2 && strcmp(moved_new_iface, "eth1") == 0 &&
+	       "an address taken over should be reported as moved");
+	ASSERT(strcmp(moved_new_iface, "eth1") == 0 &&
 	       strcmp(moved_old_iface, "eth0") == 0,
 	       "a move should name the interface of each address");
 
+	/* a probe that is over is not reported again, and one whose
+	 * interface is gone is dropped without a report */
+	probe_tick(&ifp, 1);
+	probe_schedule(AF_INET, ip, mac, AF_INET, new_ip, "eth0", "eth0");
+	probe_tick(NULL, 0);
+	ASSERT(moved_calls == 1 && multiple_calls == 1,
+	       "a finished or cancelled probe should not be reported");
+
+	pcap_close(ifp.handle);
 	probe_reset();
 	printf("  probe_mark_seen: ok\n");
 	return 0;

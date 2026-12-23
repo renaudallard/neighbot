@@ -225,7 +225,6 @@ that goes for the carp addresses of the interface itself.
 |---------|---------|--------|
 | Probe answered | Device has multiple IPs | Log only |
 | Probe timed out | Device moved to new IP | Log + email |
-| Another MAC answers at the old IP | Device moved, its old IP taken over (also reported as changed) | Log + email |
 | Probe timed out with the link down | Unknown (probes were not delivered) | Log only |
 | Probe timed out for a station whose MAC the host has taken meanwhile | Not a move (the host never receives its own probes) | Log only |
 

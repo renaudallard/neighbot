@@ -53,7 +53,6 @@ struct probe {
 	time_t   first_sent;
 	time_t   last_sent;
 	int      answered;
-	int      stolen;
 };
 
 static struct probe probes[PROBE_MAX_SLOTS];
@@ -208,7 +207,6 @@ probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
 		probes[i].first_sent = 0;
 		probes[i].last_sent = 0;
 		probes[i].answered = 0;
-		probes[i].stolen = 0;
 
 		{
 			char ipstr[INET6_ADDRSTRLEN];
@@ -224,7 +222,8 @@ probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
 }
 
 /* Record traffic from ip/mac seen on iface. The same address may be in
- * use on another monitored link, so only probes on iface match. */
+ * use on another monitored link, so only probes on iface match. That of
+ * another MAC says nothing: the station probed may still answer. */
 void
 probe_mark_seen(int af, const uint8_t *ip, const uint8_t *mac,
                 const char *iface)
@@ -242,8 +241,6 @@ probe_mark_seen(int af, const uint8_t *ip, const uint8_t *mac,
 			continue;
 		if (memcmp(probes[i].mac, mac, 6) == 0)
 			probes[i].answered = 1;
-		else
-			probes[i].stolen = 1;
 	}
 }
 
@@ -306,14 +303,6 @@ probe_tick(struct iface *ifaces, int nifaces)
 		if (p->answered) {
 			handle_multiple_ips(p->af, p->ip, p->mac,
 			    p->new_af, p->new_ip, p->iface);
-			p->active = 0;
-			continue;
-		}
-
-		/* different MAC responded at probed IP */
-		if (p->stolen) {
-			handle_moved(p->new_af, p->new_ip, p->new_iface,
-			    p->mac, p->af, p->ip, p->iface);
 			p->active = 0;
 			continue;
 		}

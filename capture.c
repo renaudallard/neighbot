@@ -1522,6 +1522,14 @@ capture_open_all(struct iface *ifaces, int max)
 		if (if_nametoindex(dev->name) == 0)
 			continue;
 
+#if defined(__linux__)
+		/* skip the label of an address, as eth0:vip: libpcap lists
+		 * one that does not end in digits as a device, which would
+		 * capture eth0 a second time */
+		if (strchr(dev->name, ':') != NULL)
+			continue;
+#endif
+
 		/* skip VLAN trunk parents when monitoring all interfaces */
 		if (nparents > 0 &&
 		    is_vlan_parent(dev->name, vlan_parents, nparents)) {

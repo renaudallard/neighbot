@@ -56,8 +56,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
 
+      # also on a rerun, when the release exists already: this may be the
+      # step that failed before
       - name: Trigger package builds
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.exists == 'false' || github.run_attempt > 1
         run: |
           gh workflow run release-packages.yml \
             -f ref="${{ steps.version.outputs.tag }}" \

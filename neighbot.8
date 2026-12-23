@@ -94,6 +94,20 @@ seen on their lower device, unless that device is a trunk skipped as
 above or is in another network namespace, as for a container.
 Ipvlan devices are monitored, as unicast frames between two of them
 never reach their lower device.
+On the
+.Bx
+systems the ports of a link aggregate are skipped, since their frames are
+seen on the aggregate: a trunk or aggr interface on
+.Ox ,
+a lagg interface on
+.Fx
+and
+.Nx .
+The ports of a
+.Nx
+agr interface cannot be told from others: use
+.Fl i
+with that interface there.
 On
 .Ox ,
 .Xr carp 4
@@ -101,8 +115,8 @@ interfaces are skipped as well, since their frames are seen on their
 parent, unless it is a trunk skipped as above.
 Use
 .Fl i
-to explicitly monitor a trunk interface, bridge port, bond slave,
-macvlan device or carp interface.
+to explicitly monitor a trunk interface, bridge port, bond slave, port of
+a link aggregate, macvlan device or carp interface.
 The label of an address on Linux, such as eth0:vip, is not an interface.
 Interfaces whose name contains a comma or a non-printable character
 are never monitored, since the name is stored unquoted in the CSV

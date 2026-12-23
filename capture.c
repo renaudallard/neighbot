@@ -52,11 +52,15 @@
 #include <net/if.h>
 #include <unistd.h>
 #if defined(__OpenBSD__)
+#include <netinet/if_ether.h>	/* used by if_trunk.h */
+#include <net/if_trunk.h>
 #include <netinet/ip_carp.h>
 #elif defined(__FreeBSD__)
+#include <net/if_types.h>
 #include <net/if_vlan_var.h>
 #elif defined(__NetBSD__)
 #include <net/if_ether.h>	/* ETHER_ADDR_LEN, used by if_vlanvar.h */
+#include <net/if_types.h>
 #include <net/if_vlanvar.h>
 #endif
 #endif
@@ -1432,6 +1436,48 @@ macvlan_lower(const char *name, char lower[IF_NAMESIZE])
 #endif
 
 #if defined(__OpenBSD__)
+/* Whether name is a port of a trunk(4) or aggr(4) interface. Asked as
+ * ifconfig(8) does, with the name of the port for both. */
+static int
+is_aggr_port(const char *name)
+{
+	struct trunk_reqport rp;
+	int s, found;
+
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s < 0)
+		return 0;
+	memset(&rp, 0, sizeof(rp));
+	strlcpy(rp.rp_ifname, name, sizeof(rp.rp_ifname));
+	strlcpy(rp.rp_portname, name, sizeof(rp.rp_portname));
+	found = ioctl(s, SIOCGTRUNKPORT, &rp) == 0;
+	close(s);
+	return found;
+}
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
+/* Whether name is a port of a lagg(4) interface, which changes its type.
+ * NetBSD's older agr(4) leaves no mark on its ports. */
+static int
+is_aggr_port(const char *name)
+{
+	struct ifaddrs *ifap, *ifa;
+	int found = 0;
+
+	if (getifaddrs(&ifap) < 0)
+		return 0;
+	for (ifa = ifap; ifa && !found; ifa = ifa->ifa_next)
+		found = strcmp(ifa->ifa_name, name) == 0 &&
+		    ifa->ifa_addr != NULL &&
+		    ifa->ifa_addr->sa_family == AF_LINK &&
+		    ifa->ifa_data != NULL &&
+		    ((const struct if_data *)ifa->ifa_data)->ifi_type ==
+		    IFT_IEEE8023ADLAG;
+	freeifaddrs(ifap);
+	return found;
+}
+#endif
+
+#if defined(__OpenBSD__)
 /*
  * Whether name is a carp(4) interface, writing its parent into carpdev.
  * carp hands every multicast and broadcast frame of the parent to each
@@ -1567,7 +1613,18 @@ capture_open_all(struct iface *ifaces, int max)
 				continue;
 			}
 		}
-#elif defined(__OpenBSD__)
+#elif defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__)
+		/* When monitoring all interfaces, skip the ports of a link
+		 * aggregate, whose frames are captured on it too: both would
+		 * report every station, and a probe sent on one port may be
+		 * answered on another. */
+		if (!cfg.iface && is_aggr_port(dev->name)) {
+			log_msg("skipping %s (port of a link aggregate)",
+			    dev->name);
+			continue;
+		}
+#endif
+#if defined(__OpenBSD__)
 		/* When monitoring all interfaces, skip carp interfaces: their
 		 * parent, which is monitored, carries all their frames, and
 		 * capturing on both would report stations twice. Keep one

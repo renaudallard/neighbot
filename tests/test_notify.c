@@ -9,6 +9,7 @@
 #include <sys/types.h>
 
 #include <errno.h>
+#include <netdb.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,7 +19,32 @@
 #include <time.h>
 #include <unistd.h>
 
+/* for notify.c, a clock that a reverse lookup moves on by an hour */
+static time_t fake_now = 1781524800;
+
+static time_t
+fake_time(time_t *t)
+{
+	if (t != NULL)
+		*t = fake_now;
+	return fake_now;
+}
+
+static int
+fake_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host,
+    size_t hostlen, char *serv, size_t servlen, int flags)
+{
+	(void)sa; (void)salen; (void)host; (void)hostlen;
+	(void)serv; (void)servlen; (void)flags;
+	fake_now += 3600;
+	return EAI_AGAIN;
+}
+
+#define time(t) fake_time(t)
+#define getnameinfo fake_getnameinfo
 #include "../notify.c"
+#undef time
+#undef getnameinfo
 
 /* globals required by the linker */
 struct config          cfg;
@@ -217,6 +243,89 @@ test_timeout_logged(void)
 
 #define SM_STUB "tmp/test_notify_sendmail"
 #define SM_OUT  "tmp/test_notify_sigign"
+#define SM_MAIL "tmp/test_notify_mail"
+
+/* Write a sendmail that runs the shell command cmd. */
+static int
+write_stub(const char *cmd)
+{
+	FILE *fp;
+
+	mkdir("tmp", 0755);
+	fp = fopen(SM_STUB, "w");
+	if (fp == NULL)
+		return -1;
+	fprintf(fp, "#!/bin/sh\n%s\n", cmd);
+	if (fclose(fp) != 0 || chmod(SM_STUB, 0755) != 0)
+		return -1;
+	cfg.sendmail = SM_STUB;
+	cfg.mailto = "root";
+	fflush(stdout);
+	return 0;
+}
+
+/* Wait for a notification and read the mail that write_stub("cat > "
+ * SM_MAIL) saved. Returns -1 if there is none. */
+static int
+read_mail(char *buf, size_t len)
+{
+	FILE *fp;
+	size_t n;
+
+	if (reap_all() < 0 || (fp = fopen(SM_MAIL, "r")) == NULL)
+		return -1;
+	n = fread(buf, 1, len - 1, fp);
+	buf[n] = '\0';
+	fclose(fp);
+	unlink(SM_MAIL);
+	return 0;
+}
+
+/* The timestamp of every mail is the time of the event, however long the
+ * reverse lookup takes. */
+static int
+test_mail_timestamp(void)
+{
+	const uint8_t a[6] = { 0x02, 0, 0, 0, 0, 1 };
+	const uint8_t b[6] = { 0x02, 0, 0, 0, 0, 2 };
+	const uint8_t ip[16] = { 0x20, 0x01, 0x0d, 0xb8 };
+	time_t before = fake_now - 60;
+
+	unlink(SM_MAIL);
+	ASSERT(write_stub("cat > " SM_MAIL) == 0, "cannot write the stub");
+	for (int i = 0; i < 9; i++) {
+		char want[160], stamp[128], mail[2048];
+
+		switch (i) {
+		case 0: notify_new(AF_INET, ip, a, "eth0"); break;
+		case 1: notify_changed(AF_INET, ip, a, b, "eth0", before);
+			break;
+		case 2: notify_flipflop(AF_INET, ip, a, b, "eth0", before);
+			break;
+		case 3: notify_bogon(AF_INET, ip, a, "eth0"); break;
+		case 4: notify_fragment(ip, ip, a, "eth0", 136, ip); break;
+		case 5: notify_reappeared(AF_INET, ip, a, "eth0", before);
+			break;
+		case 6: notify_storm(AF_INET, ip, a, b, "eth0"); break;
+		case 7: notify_ra_learned("eth0", ip, 64, ip, 1800); break;
+		case 8: notify_moved(AF_INET, ip, "eth0", a, AF_INET, ip,
+			"eth1");
+			break;
+		}
+		ASSERT(read_mail(mail, sizeof(mail)) == 0,
+		    "a notification sent no mail");
+		format_timestamp(fake_now, stamp, sizeof(stamp));
+		snprintf(want, sizeof(want), " timestamp: %s\n", stamp);
+		if (strstr(mail, want) == NULL) {
+			fprintf(stderr, "FAIL: no '%s' in\n%s", want, mail);
+			return 1;
+		}
+	}
+	unlink(SM_STUB);
+
+	printf("  mail timestamp: ok\n");
+	return 0;
+}
 
 /* sendmail does not inherit the SIGPIPE that neighbot ignores: an ignored
  * signal stays ignored across exec */
@@ -232,19 +341,12 @@ test_sendmail_sigpipe(void)
 		printf("  sendmail SIGPIPE: skipped, no /proc\n");
 		return 0;
 	}
-	mkdir("tmp", 0755);
-	fp = fopen(SM_STUB, "w");
-	ASSERT(fp != NULL, "cannot write the sendmail stub");
-	fprintf(fp, "#!/bin/sh\ncat > /dev/null\n"
-	    "grep -e SigIgn /proc/self/status > %s\n", SM_OUT);
-	fclose(fp);
-	ASSERT(chmod(SM_STUB, 0755) == 0, "chmod");
+	ASSERT(write_stub("cat > /dev/null\n"
+	    "grep -e SigIgn /proc/self/status > " SM_OUT) == 0,
+	    "cannot write the stub");
 	unlink(SM_OUT);
 
-	cfg.sendmail = SM_STUB;
-	cfg.mailto = "root";
 	signal(SIGPIPE, SIG_IGN);
-	fflush(stdout);
 	fp = notify_report_open("test");
 	ASSERT(fp != NULL, "notify_report_open failed");
 	fputs("body\n", fp);
@@ -283,6 +385,7 @@ main(void)
 	rc |= test_child_count();
 	rc |= test_reap_at_cap();
 	rc |= test_timeout_logged();
+	rc |= test_mail_timestamp();
 	rc |= test_sendmail_sigpipe();
 
 	if (rc == 0)

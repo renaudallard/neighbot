@@ -180,6 +180,8 @@ notify_reap_children(void)
 	}
 }
 
+/* This can take a minute or more when no name server answers: take the
+ * time of the event before. */
 static void
 resolve_hostname(int af, const uint8_t *ip, char *host, size_t hostlen)
 {
@@ -370,8 +372,8 @@ notify_new(int af, const uint8_t *ip, const uint8_t *mac,
 
 	inet_ntop(af, ip, ipstr, sizeof(ipstr));
 	format_mac(mac, macstr, sizeof(macstr));
-	resolve_hostname(af, ip, host, sizeof(host));
 	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
+	resolve_hostname(af, ip, host, sizeof(host));
 	vendor = oui_lookup(mac);
 
 	snprintf(subject, sizeof(subject),
@@ -486,8 +488,8 @@ notify_bogon(int af, const uint8_t *ip, const uint8_t *mac,
 
 	inet_ntop(af, ip, ipstr, sizeof(ipstr));
 	format_mac(mac, macstr, sizeof(macstr));
-	resolve_hostname(af, ip, host, sizeof(host));
 	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
+	resolve_hostname(af, ip, host, sizeof(host));
 	vendor = oui_lookup(mac);
 
 	snprintf(subject, sizeof(subject),
@@ -535,8 +537,8 @@ notify_fragment(const uint8_t *src, const uint8_t *dst, const uint8_t *mac,
 	inet_ntop(AF_INET6, src, srcstr, sizeof(srcstr));
 	inet_ntop(AF_INET6, dst, dststr, sizeof(dststr));
 	format_mac(mac, macstr, sizeof(macstr));
-	resolve_hostname(AF_INET6, src, host, sizeof(host));
 	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
+	resolve_hostname(AF_INET6, src, host, sizeof(host));
 	vendor = oui_lookup(mac);
 
 	if (type >= 133 && type <= 137 && target != NULL) {
@@ -643,8 +645,8 @@ notify_storm(int af, const uint8_t *ip, const uint8_t *mac_a,
 	inet_ntop(af, ip, ipstr, sizeof(ipstr));
 	format_mac(mac_a, macstr_a, sizeof(macstr_a));
 	format_mac(mac_b, macstr_b, sizeof(macstr_b));
-	resolve_hostname(af, ip, host, sizeof(host));
 	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
+	resolve_hostname(af, ip, host, sizeof(host));
 	vendor_a = oui_lookup(mac_a);
 	vendor_b = oui_lookup(mac_b);
 
@@ -740,9 +742,9 @@ notify_moved(int new_af, const uint8_t *new_ip, const char *new_iface,
 	inet_ntop(new_af, new_ip, newstr, sizeof(newstr));
 	inet_ntop(old_af, old_ip, oldstr, sizeof(oldstr));
 	format_mac(mac, macstr, sizeof(macstr));
+	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
 	resolve_hostname(new_af, new_ip, newhost, sizeof(newhost));
 	resolve_hostname(old_af, old_ip, oldhost, sizeof(oldhost));
-	format_timestamp(time(NULL), timebuf, sizeof(timebuf));
 	vendor = oui_lookup(mac);
 
 	if (other) {

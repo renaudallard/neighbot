@@ -538,14 +538,14 @@ lost. A child also stops on the signals that stop the daemon.
 
 ## Testing
 
-Standalone test harnesses exercise the parser, database loader, database
-expiration, OUI loader, probe packet builders, subnet matching, and the
-notification mails and child processes with known inputs. They link without
-sanitizers so they can run under valgrind.
+Standalone test harnesses exercise the parser, event reporting, database
+loader, database expiration, OUI loader, probe packet builders, subnet
+matching, and the notification mails and child processes with known inputs.
+They link without sanitizers so they can run under valgrind.
 
 ```sh
 make test                              # build all test binaries
-tests/test_parse                       # run parser tests
+tests/test_parse                       # run parser and event tests
 tests/test_dbload                      # run database loader tests
 tests/test_dbexpire                    # run database expiration tests
 tests/test_ouiload                     # run OUI loader tests

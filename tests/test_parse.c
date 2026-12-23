@@ -11,6 +11,7 @@
 #include <string.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include <arpa/inet.h>
 #include <pcap.h>
@@ -30,6 +31,18 @@ volatile sig_atomic_t  save;
  * packets are processed unless a test makes addresses foreign */
 int stub_local = 1;
 
+/* the monotonic clock as parse.c sees it, moved by hand. FreeBSD's time()
+ * asks here too: a fixed date, as calling time() would never return. */
+static time_t mono = 100000;
+
+int
+clock_gettime(clockid_t id, struct timespec *ts)
+{
+	ts->tv_sec = id == CLOCK_MONOTONIC ? mono : 1781524800;
+	ts->tv_nsec = 0;
+	return 0;
+}
+
 int
 capture_is_local_fresh(const char *iface, int af, const uint8_t *ip)
 {
@@ -44,20 +57,24 @@ capture_is_local_any(int af, const uint8_t *ip)
 	return stub_local;
 }
 
+int stub_configured;
+
 int
 capture_prefix_configured(const char *iface, int af, const uint8_t *prefix,
     int prefix_len)
 {
 	(void)iface; (void)af; (void)prefix; (void)prefix_len;
-	return 0;
+	return stub_configured;
 }
+
+int stub_own;
 
 int
 capture_is_own_fresh(int af, const uint8_t *ip, const uint8_t *mac,
     const char *iface)
 {
 	(void)af; (void)ip; (void)mac; (void)iface;
-	return 0;
+	return stub_own;
 }
 
 /* the broadcast address of the test subnet, 10.62.0.0/24 on test0 */
@@ -114,9 +131,11 @@ int probe_schedule(int af, const uint8_t *ip, const uint8_t *mac,
   probe_schedule_calls++;
   return !probe_slots_full; }
 
+int probe_seen_calls;
+
 void probe_mark_seen(int af, const uint8_t *ip, const uint8_t *mac,
     const char *iface)
-{ (void)af; (void)ip; (void)mac; (void)iface; }
+{ (void)af; (void)ip; (void)mac; (void)iface; probe_seen_calls++; }
 
 int notify_new_calls;
 
@@ -131,9 +150,12 @@ void notify_changed(int af, const uint8_t *ip, const uint8_t *mac,
 { (void)af; (void)ip; (void)mac; (void)old_mac; (void)iface; (void)prev_seen;
   notify_changed_calls++; }
 
+int notify_flipflop_calls;
+
 void notify_flipflop(int af, const uint8_t *ip, const uint8_t *mac,
     const uint8_t *old_mac, const char *iface, time_t prev_seen)
-{ (void)af; (void)ip; (void)mac; (void)old_mac; (void)iface; (void)prev_seen; }
+{ (void)af; (void)ip; (void)mac; (void)old_mac; (void)iface; (void)prev_seen;
+  notify_flipflop_calls++; }
 
 int notify_bogon_calls;
 
@@ -149,15 +171,20 @@ void notify_fragment(const uint8_t *src, const uint8_t *dst,
 { (void)src; (void)dst; (void)mac; (void)iface; (void)target;
   notify_fragment_calls++; notify_fragment_type = type; }
 
+int notify_reappeared_calls;
+
 void notify_reappeared(int af, const uint8_t *ip, const uint8_t *mac,
     const char *iface, time_t prev_seen)
-{ (void)af; (void)ip; (void)mac; (void)iface; (void)prev_seen; }
+{ (void)af; (void)ip; (void)mac; (void)iface; (void)prev_seen;
+  notify_reappeared_calls++; }
+
+uint8_t notify_moved_from;      /* last byte of the old address */
 
 void notify_moved(int new_af, const uint8_t *new_ip, const char *new_iface,
     const uint8_t *mac, int old_af, const uint8_t *old_ip,
     const char *old_iface)
-{ (void)new_af; (void)new_ip; (void)new_iface; (void)mac; (void)old_af;
-  (void)old_ip; (void)old_iface; }
+{ (void)new_af; (void)new_ip; (void)new_iface; (void)mac; (void)old_iface;
+  notify_moved_from = old_ip[old_af == AF_INET ? 3 : 15]; }
 
 int notify_storm_calls;
 int notify_storm_fail;   /* number of storm alerts to drop */
@@ -169,9 +196,12 @@ int notify_storm(int af, const uint8_t *ip, const uint8_t *mac_a,
   if (notify_storm_fail > 0) { notify_storm_fail--; return 0; }
   return 1; }
 
+int notify_ra_calls;
+
 void notify_ra_learned(const char *iface, const uint8_t *prefix,
     int prefix_len, const uint8_t *router, uint32_t lifetime)
-{ (void)iface; (void)prefix; (void)prefix_len; (void)router; (void)lifetime; }
+{ (void)iface; (void)prefix; (void)prefix_len; (void)router; (void)lifetime;
+  notify_ra_calls++; }
 
 static struct bpf_program filter;
 
@@ -2342,6 +2372,182 @@ test_multiple_then_cleanup(void)
 	test_truncated();
 }
 
+/* an ARP reply from 10.71.0.last */
+static void
+feed_arp_from(const uint8_t *mac, uint8_t last)
+{
+	uint8_t pkt[42];
+
+	memset(pkt, 0, sizeof(pkt));
+	memset(pkt, 0xff, 6);
+	memcpy(pkt + 6, mac, 6);
+	memcpy(pkt + 22, mac, 6);
+	pkt[12] = 0x08; pkt[13] = 0x06;
+	pkt[15] = 0x01; pkt[16] = 0x08; pkt[18] = 6; pkt[19] = 4;
+	pkt[21] = 0x02;
+	pkt[28] = 10; pkt[29] = 71; pkt[31] = last;
+	feed(pkt, sizeof(pkt));
+}
+
+/* an RA from src with one Prefix Information Option, L flag set */
+static void
+feed_ra_prefix(const char *src, const char *prefix, uint8_t plen)
+{
+	uint8_t pkt[102];
+
+	memset(pkt, 0, sizeof(pkt));
+	pkt[0] = 0x33; pkt[1] = 0x33; pkt[5] = 0x01;
+	pkt[6] = 0x02; pkt[11] = 0x73;
+	pkt[12] = 0x86; pkt[13] = 0xdd;
+	pkt[14] = 0x60; pkt[19] = 48; pkt[20] = 58; pkt[21] = 255;
+	inet_pton(AF_INET6, src, pkt + 22);
+	pkt[38] = 0xff; pkt[39] = 0x02; pkt[53] = 0x01;
+	pkt[54] = 134; pkt[60] = 0x07;
+	pkt[70] = 3; pkt[71] = 4; pkt[72] = plen; pkt[73] = 0x80;
+	pkt[76] = 0x0e; pkt[80] = 0x07;
+	inet_pton(AF_INET6, prefix, pkt + 86);
+	feed(pkt, sizeof(pkt));
+}
+
+#define EXPECT(cond, msg) do { \
+	if (!(cond)) { \
+		fprintf(stderr, "FAIL: %s\n", msg); \
+		exit(1); \
+	} \
+} while (0)
+
+/* which events are reported, and when */
+static void
+test_event_reports(void)
+{
+	const uint8_t a[6] = { 0x02, 0, 0, 0, 0, 0x71 };
+	const uint8_t b[6] = { 0x02, 0, 0, 0, 0, 0x72 };
+	const uint8_t ip4[4] = { 10, 71, 0, 1 }, new4[4] = { 10, 71, 0, 2 };
+	int saved_quiet = cfg.quiet, saved_cooldown = cfg.bogon_cooldown;
+	int changed, flipflop, storms, learned;
+	char tgt[INET6_ADDRSTRLEN];
+	uint8_t old[6];
+	time_t ols;
+	FILE *fp;
+
+	cfg.quiet = 0;
+	cfg.bogon_cooldown = 1800;
+
+	/* an address of no known subnet, once per cooldown */
+	mono += 3600;
+	stub_local = notify_bogon_calls = 0;
+	feed_na(a, "2001:db8:71::1");
+	feed_na(a, "2001:db8:71::1");
+	EXPECT(notify_bogon_calls == 1, "a bogon was not reported once");
+	mono += 1800;
+	feed_na(a, "2001:db8:71::1");
+	EXPECT(notify_bogon_calls == 2, "a bogon was not reported again");
+	/* a flood of them, at most ten in ten seconds */
+	mono += 10;
+	for (int i = 0; i < 20; i++) {
+		snprintf(tgt, sizeof(tgt), "2001:db8:71::1:%x", i);
+		feed_na(a, tgt);
+	}
+	EXPECT(notify_bogon_calls == 12, "a flood of bogons was not limited");
+	stub_local = 1;
+
+	/* a new MAC is a change, the one before it a flip-flop */
+	feed_na(a, "2001:db8:72::1");
+	changed = notify_changed_calls;
+	flipflop = notify_flipflop_calls;
+	feed_na(b, "2001:db8:72::1");
+	EXPECT(notify_changed_calls == changed + 1 &&
+	    notify_flipflop_calls == flipflop, "a new MAC is not a change");
+	feed_na(a, "2001:db8:72::1");
+	EXPECT(notify_changed_calls == changed + 1 &&
+	    notify_flipflop_calls == flipflop + 1,
+	    "the MAC before is no flip-flop");
+
+	/* flips far apart are no storm, many in a minute are one, and it
+	 * ends after 30 quiet minutes */
+	storms = notify_storm_calls;
+	for (int i = 0; i < 8; i++) {
+		mono += STORM_WINDOW + 1;
+		feed_na(i & 1 ? a : b, "2001:db8:72::1");
+	}
+	EXPECT(notify_storm_calls == storms &&
+	    notify_flipflop_calls == flipflop + 9,
+	    "slow flips taken for a storm");
+	for (int i = 0; i < 8; i++)
+		feed_na(i & 1 ? a : b, "2001:db8:72::1");
+	EXPECT(notify_storm_calls == storms + 1, "no storm reported");
+	flipflop = notify_flipflop_calls;
+	mono += STORM_RECOVER - 1;
+	feed_na(b, "2001:db8:72::1");
+	EXPECT(notify_flipflop_calls == flipflop, "the storm ended early");
+	mono += STORM_RECOVER;
+	feed_na(a, "2001:db8:72::1");
+	EXPECT(notify_flipflop_calls == flipflop + 1, "the storm never ended");
+
+	/* on-link prefixes that must not be learned */
+	learned = ra_learned_calls;
+	feed_ra_prefix("fe80::73", "2001:db8:73::", 47);
+	feed_ra_prefix("fe80::73", "fe80::", 64);
+	feed_ra_prefix("fe80::73", "ff05::", 64);
+	feed_ra_prefix("2001:db8::73", "2001:db8:73::", 64);
+	EXPECT(ra_learned_calls == learned, "a bad RA prefix was learned");
+	notify_ra_calls = 0;
+	feed_ra_prefix("fe80::73", "2001:db8:73::", 48);
+	EXPECT(ra_learned_calls == learned + 1, "a good RA prefix was not");
+	EXPECT(notify_ra_calls == 1, "a new RA prefix was not reported");
+	stub_configured = 1;
+	feed_ra_prefix("fe80::73", "2001:db8:74::", 64);
+	stub_configured = 0;
+	EXPECT(notify_ra_calls == 1, "a prefix of the host was reported");
+
+	/* a station that answers no more has moved, and its entry goes */
+	db_update(AF_INET, ip4, a, "test0", old, &ols);
+	handle_moved(AF_INET, new4, "test0", a, AF_INET, ip4, "test0");
+	EXPECT(notify_moved_from == 1 && !db_known(AF_INET, ip4, a, "test0"),
+	    "moved was not reported with the old address, or it was kept");
+
+	/* years of silence */
+	mkdir("tmp", 0755);
+	fp = fopen("tmp/test_parse_reports.csv", "w");
+	EXPECT(fp != NULL, "cannot write tmp/test_parse_reports.csv");
+	fputs("10.71.0.9,02:00:00:00:00:71,test0,2020-01-01T00:00:00,"
+	    "2020-01-01T00:00:00,00:00:00:00:00:00\n", fp);
+	fclose(fp);
+	db_free();
+	db_init();
+	db_load("tmp/test_parse_reports.csv");
+	unlink("tmp/test_parse_reports.csv");
+	feed_arp_from(a, 9);
+	EXPECT(notify_reappeared_calls == 1, "reappeared was not reported");
+
+	cfg.quiet = saved_quiet;
+	cfg.bogon_cooldown = saved_cooldown;
+}
+
+/* A link-local address starts no probes, a station on this host is not
+ * probed, and every frame of a station answers the probe of its address. */
+static void
+test_probe_rules(void)
+{
+	const uint8_t mac[6] = { 0x02, 0, 0, 0, 0, 0x75 };
+	int saved_probe = cfg.probe, seen;
+
+	cfg.probe = 1;
+	check_na_probes("test0", mac, "2001:db8:75::ff:fe00:75", 0);
+	check_na_probes("test0", mac, "fe80::ff:fe00:75", 0);
+	stub_own = 1;
+	check_na_probes("test0", mac, "2001:db8:76::ff:fe00:75", 0);
+	stub_own = 0;
+	check_na_probes("test0", mac, "2001:db8:77::ff:fe00:75", 2);
+
+	seen = probe_seen_calls;
+	feed_na(mac, "2001:db8:75::ff:fe00:75");
+	EXPECT(probe_seen_calls == seen + 1, "an answer over ND was not seen");
+	feed_arp_from(mac, 75);
+	EXPECT(probe_seen_calls == seen + 2, "an answer over ARP was not seen");
+	cfg.probe = saved_probe;
+}
+
 int
 main(void)
 {
@@ -2396,6 +2602,8 @@ main(void)
 	test_vlan0_priority_tag();
 	test_stacked_priority_tags();
 	test_truncated();
+	test_event_reports();
+	test_probe_rules();
 
 	/* reset and run batch */
 	db_free();

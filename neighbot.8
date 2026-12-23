@@ -535,10 +535,14 @@ instead, or
 on Debian bookworm.
 Change its options with a drop-in
 .Pq Ic systemctl edit neighbot ,
-which installing the unit again does not overwrite.
+which installing the unit again does not overwrite, and restart the
+service, as the running daemon keeps its old options.
 .It Pa /etc/rc.d/neighbot
 rc.d script
 .Pq Ox .
+Run
+.Ic rcctl restart neighbot
+after changing its flags.
 .El
 .Sh SECURITY
 .Nm

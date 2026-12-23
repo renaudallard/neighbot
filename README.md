@@ -380,10 +380,12 @@ ExecStart=/usr/local/sbin/neighbot -m admin@example.com
 
 The empty `ExecStart=` clears the unit's own command. Use the path that
 `systemctl cat neighbot` shows (`/usr/sbin/neighbot` for the packages,
-`/usr/bin/neighbot` on Fedora). Unlike an edit of the unit file itself,
-the drop-in is kept when the unit is installed again, by
-`make install-systemd` (`/etc/systemd/system`) or by a package
-(`/usr/lib/systemd/system`, or `/lib/systemd/system` on Debian
+`/usr/bin/neighbot` on Fedora). Then run `sudo systemctl restart neighbot`,
+as the running daemon keeps its old options.
+
+Unlike an edit of the unit file itself, the drop-in is kept when the unit
+is installed again, by `make install-systemd` (`/etc/systemd/system`) or by
+a package (`/usr/lib/systemd/system`, or `/lib/systemd/system` on Debian
 bookworm).
 
 </details>
@@ -410,6 +412,8 @@ flags, so keep `-u _neighbot` (`-d` is already part of the rc script):
 ```
 neighbot_flags=-u _neighbot -m admin@example.com
 ```
+
+Then run `doas rcctl restart neighbot`.
 
 </details>
 

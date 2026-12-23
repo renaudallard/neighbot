@@ -253,6 +253,8 @@ When combined with
 the report is always printed to stdout.
 .It Fl s Ar sendmail
 Path to the sendmail-compatible mail program used for notifications.
+It must add the From and Date headers: BusyBox sendmail, the default on
+Alpine Linux, adds neither, and some servers refuse such mail.
 Default:
 .Pa /usr/sbin/sendmail .
 .It Fl u Ar user

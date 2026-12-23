@@ -169,7 +169,7 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 | `-p` | Disable active probing (passive only) |
 | `-q` | Quiet mode. No email notifications, events are still logged |
 | `-r` | Report mode. Print database summary to stdout (or email with `-m`; a `sendmail` still running after two minutes gets `SIGALRM`, which ends it unless it catches the signal, as Exim does), then exit. Only errors go to stderr, so a report run from cron produces no other output |
-| `-s sendmail` | Path to sendmail-compatible MTA (default: `/usr/sbin/sendmail`) |
+| `-s sendmail` | Path to sendmail-compatible MTA (default: `/usr/sbin/sendmail`). It must add the From and Date headers: BusyBox sendmail, the default on Alpine, adds neither, and some servers refuse such mail |
 | `-u user` | Drop privileges to this user after opening pcap handles (default: `nobody`) |
 | `-V` | Print the version number and exit |
 

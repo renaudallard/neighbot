@@ -60,8 +60,9 @@ IPv6 entries are still dropped after 7 days unseen (see
 .Sx OBSOLETE ADDRESS CLEANUP ) .
 This is independent of probe-driven cleanup, which always removes
 entries whose IP no longer responds at the recorded MAC.
-With fewer than 180
-.Ar days ,
+With 180
+.Ar days
+or less,
 a station back after a long silence has lost its entry already and is
 reported as a new station, unless it is back before the first check,
 normally an hour after the start, when it can still be reported as

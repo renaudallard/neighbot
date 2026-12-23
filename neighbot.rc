@@ -5,6 +5,11 @@ daemon_flags="-u _neighbot"
 
 . /etc/rc.d/rc.subr
 
+# pexp is a regular expression: escape the command line, or a daemon with
+# an address such as user+tag@example.com in its flags is never found
+pexp=$(eval "print -r -- $daemon $daemon_flags" |
+    sed 's/[][\\.*+?^$(){}|]/\\&/g')
+
 rc_reload=NO
 
 rc_pre() {

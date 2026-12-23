@@ -212,13 +212,13 @@ sudo neighbot -r -m admin@example.com
 | **bogon** | IP outside every local subnet of the monitored interfaces (possible spoofing); an IP foreign to the receiving interface but local to another monitored one is ignored, unless it is recorded on the receiving one (see below). On Linux, an IP the host reaches without a gateway through the interface, as with an on-link route holding no address of the host, is local too (at most 64 route lookups a second; past that, as in a flood of foreign addresses, an IP counts as foreign). Routes in a VRF are not looked up, so an IP reached through such a route is reported. An IP already recorded on the interface is never a bogon there, even once it has left every subnet: another MAC claiming it is reported as changed, so neither a restart nor such a flood can hide a spoof. An interface with no subnet of an address family reports no bogons for it; a /32 or /128 address, such as a DHCPv6 lease, does not count as a subnet. The subnets of a skipped macvlan or carp interface count for the interface it sits on, whose capture sees its frames (its addresses are never a probe source there); on OpenBSD only a carp interface that exists when neighbot starts is known, as pledge then forbids asking for its parent. Subnets are re-read every minute, on `SIGHUP`, and before reporting a bogon (at most once a second) | yes |
 | **fragmented** | The first fragment of an IPv6 packet carries an ND message, or headers going on into the next fragment that may hide one. RFC 6980 forbids fragmented ND, and Linux, FreeBSD and macOS drop it, but OpenBSD and NetBSD reassemble it and act on it (possible spoofing). Never stored; rate-limited like bogons, per address the message would record: the target of an NA or Redirect when the fragment holds it, the source otherwise | yes |
 | **ra-learned** | IPv6 on-link prefix announced by a Router Advertisement | yes (when learned; refreshes are silent) |
-| **moved** | MAC seen at a new IP while old IP no longer responds to probes. The obsolete entry is dropped. When the new IP is on another interface, both interfaces are named | yes |
+| **moved** | MAC seen at an IP new to the database while old IP no longer responds to probes. The obsolete entry is dropped. When the new IP is on another interface, both interfaces are named | yes |
 
 ## Active Probing
 
-When a known MAC appears at a new IP, neighbot sends up to 3 probes (5s
-timeout each) to each old IP of the same address family associated with that
-MAC (dual-stack hosts are not probed across IPv4/IPv6):
+When a known MAC appears at an IP new to the database, neighbot sends up to
+3 probes (5s timeout each) to each old IP of the same address family
+associated with that MAC (dual-stack hosts are not probed across IPv4/IPv6):
 
 - **IPv4**: ARP request sent from the interface's own address, preferably
   one in the target's subnet
@@ -244,6 +244,8 @@ that goes for the carp addresses of the interface itself.
 | Probe timed out with the link down | Unknown (probes were not delivered) | Log only |
 | Probe timed out for a station whose MAC the host has taken meanwhile | Not a move (the host never receives its own probes) | Log only |
 
+A station that takes an IP recorded for another MAC is reported as changed,
+but its own old IP is not probed and stays in the database.
 At most 32 addresses are probed at a time. When more hosts change address
 at once, the other old addresses are not probed and stay in the database;
 the log then says `probe: no free slots`.

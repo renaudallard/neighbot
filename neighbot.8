@@ -192,7 +192,7 @@ If none can be loaded, vendor names show as
 .Ql <unknown> .
 .It Fl p
 Disable active probing.
-By default, when a known MAC address appears at a new IP,
+By default, when a known MAC address appears at an IP new to the database,
 .Nm
 sends ARP requests or NDP Neighbor Solicitations to each old IP
 of the same address family to determine whether the device moved
@@ -204,6 +204,8 @@ at once, the other old addresses are not probed and stay in the database,
 and
 .Sq probe: no free slots
 is logged.
+A station that takes an address recorded for another MAC is reported as
+changed, but its own old address is not probed and stays in the database.
 Probes are sent from the interface's own address, the link-local one
 for IPv6, since a probe from the zero address looks like duplicate
 address detection to a host that is bringing up the probed address.
@@ -440,6 +442,8 @@ the report names both.
 The obsolete IP entry is removed from the database after the
 notification is sent, unless another MAC has taken the old IP over, in
 which case that is also reported as a changed station.
+A station that takes an address recorded for another MAC is only reported
+as changed.
 If the probed interface has no link (or is gone) when the probes time
 out, they could not have been answered, and the probe is cancelled
 instead.

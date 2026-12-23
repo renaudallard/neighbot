@@ -1293,7 +1293,9 @@ jobs:
 
   publish:
     name: Upload Release Assets
-    if: ${{ !failure() && !cancelled() }}
+    # publish what was built even if a build failed: the run stays red, and
+    # rerunning the failed jobs runs this one again
+    if: ${{ !cancelled() && needs.resolve-tag.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

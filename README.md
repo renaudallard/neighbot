@@ -131,6 +131,11 @@ release assets. They are for amd64 (x86_64) only. Supported distributions:
 | `.apk` | Alpine Linux |
 | `.tgz` | OpenBSD (2 latest supported releases) |
 
+Do not mix a package with `make install`: on Linux, the program in
+`/usr/local/sbin` and the unit in `/etc/systemd/system` hide those of the
+package, and `make uninstall` also removes `/var/neighbot/oui.txt`, which
+the package ships. Uninstall as above before you install the package.
+
 Install with your package manager, which also pulls in libpcap:
 
 ```sh

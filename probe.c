@@ -28,6 +28,7 @@
 #include <sys/socket.h>
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <pcap.h>
 #include <string.h>
@@ -279,9 +280,10 @@ send_probe(struct probe *p, struct iface *ifp)
 	if (len < 0)
 		return -1;
 
+	/* OpenBSD's libpcap leaves no message for pcap_geterr() here */
 	if (pcap_inject(ifp->handle, pkt, len) < 0) {
 		log_err("probe: pcap_inject(%s): %s",
-		    ifp->name, pcap_geterr(ifp->handle));
+		    ifp->name, strerror(errno));
 		return -1;
 	}
 	return 0;

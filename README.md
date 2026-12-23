@@ -176,7 +176,7 @@ neighbot [-B seconds] [-d] [-e days] [-f dbfile] [-i iface] [-m mailto] [-o ouif
 sudo neighbot -q -u "$USER" -f "$HOME/neighbot.csv"
 
 # Daemon with email alerts
-sudo neighbot -d -u neighbot -m admin@example.com
+sudo neighbot -d -m admin@example.com
 
 # Single interface, no probing
 sudo neighbot -d -i eth0 -p

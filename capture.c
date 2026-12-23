@@ -1367,32 +1367,15 @@ sysfs_net_has(const char *name, const char *attr)
 }
 
 /*
- * Whether name is a macvlan or macvtap device whose lower device is
- * known, written into lower. macvtap uses the macvlan driver.
+ * Whether the lower device of name, as of a VLAN or macvlan interface, is
+ * known, written into lower.
  */
 static int
-macvlan_lower(const char *name, char lower[IF_NAMESIZE])
+lower_dev(const char *name, char lower[IF_NAMESIZE])
 {
-	struct ethtool_drvinfo info;
-	struct ifreq ifr;
 	char path[128], attr[IF_NAMESIZE + 6];
 	FILE *f;
-	int s, idx, found = 0;
-
-	s = socket(AF_INET, SOCK_DGRAM, 0);
-	if (s < 0)
-		return 0;
-	memset(&ifr, 0, sizeof(ifr));
-	memset(&info, 0, sizeof(info));
-	snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
-	info.cmd = ETHTOOL_GDRVINFO;
-	ifr.ifr_data = (void *)&info;
-	if (ioctl(s, SIOCETHTOOL, &ifr) == 0 &&
-	    strncmp(info.driver, "macvlan", sizeof(info.driver)) == 0)
-		found = 1;
-	close(s);
-	if (!found)
-		return 0;
+	int idx, found;
 
 	/* iflink is the interface index of the lower device, but in the
 	 * network namespace of that device: in a container it can name
@@ -1409,6 +1392,42 @@ macvlan_lower(const char *name, char lower[IF_NAMESIZE])
 		return 0;
 	snprintf(attr, sizeof(attr), "lower_%s", lower);
 	return sysfs_net_has(name, attr);
+}
+
+/* Whether name is a bridge, or sits on one as a VLAN interface does. */
+static int
+on_bridge(const char *name)
+{
+	char lower[IF_NAMESIZE];
+
+	return sysfs_net_has(name, "bridge") ||
+	    (lower_dev(name, lower) && on_bridge(lower));
+}
+
+/*
+ * Whether name is a macvlan or macvtap device whose lower device is
+ * known, written into lower. macvtap uses the macvlan driver.
+ */
+static int
+macvlan_lower(const char *name, char lower[IF_NAMESIZE])
+{
+	struct ethtool_drvinfo info;
+	struct ifreq ifr;
+	int s, found = 0;
+
+	s = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s < 0)
+		return 0;
+	memset(&ifr, 0, sizeof(ifr));
+	memset(&info, 0, sizeof(info));
+	snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", name);
+	info.cmd = ETHTOOL_GDRVINFO;
+	ifr.ifr_data = (void *)&info;
+	if (ioctl(s, SIOCETHTOOL, &ifr) == 0 &&
+	    strncmp(info.driver, "macvlan", sizeof(info.driver)) == 0)
+		found = 1;
+	close(s);
+	return found && lower_dev(name, lower);
 }
 #endif
 
@@ -1589,8 +1608,10 @@ capture_open_all(struct iface *ifaces, int max)
 #if defined(__linux__)
 		/* a bridge device only receives the unicast frames meant for
 		 * the host; in promiscuous mode it also gets those forwarded
-		 * between its ports, such as a spoofed ARP reply to one host */
-		promisc = sysfs_net_has(dev->name, "bridge");
+		 * between its ports, such as a spoofed ARP reply to one host.
+		 * So does a VLAN interface on a bridge, which is all there is
+		 * to see them on when the bridge is a trunk skipped above. */
+		promisc = on_bridge(dev->name);
 #else
 		promisc = 0;
 #endif

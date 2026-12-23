@@ -593,8 +593,9 @@ Crashes and slow inputs are written to the current directory.
    interfaces (D-Bus, Bluetooth, USB, netfilter), which are never opened,
    skipping VLAN trunk parents that have subinterfaces and no address
    besides link-local ones, and on Linux bridge ports and bonding slaves
-   (seen through the bridge or bond device, a bridge being captured in
-   promiscuous mode to see unicast between its ports) and macvlan and
+   (seen through the bridge or bond device, a bridge or a VLAN interface on
+   one being captured in promiscuous mode to see unicast between its ports)
+   and macvlan and
    macvtap devices (seen through their lower device, unless it is a skipped
    trunk or in another network namespace, as for a container); ipvlan
    devices are kept, as unicast between two of them never reaches their

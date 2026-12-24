@@ -245,29 +245,29 @@ that goes for the carp addresses of the interface itself.
 | Probe timed out for a station whose MAC the host has taken meanwhile | Not a move (the host never receives its own probes) | Log only |
 
 A station that takes an IP recorded for another MAC is reported as changed,
-but its own old IP is not probed and stays in the database.
-At most 32 addresses are probed at a time. When more hosts change address
-at once, the other old addresses are not probed and stay in the database;
-the log then says `probe: no free slots`.
+but its own old IP is not probed and stays in the database. At most 32
+addresses are probed at a time. When more hosts change address at once, the
+other old addresses are not probed and stay in the database; the log then
+says `probe: no free slots`.
 
 Link-local addresses (fe80::/10, 169.254/16) are excluded from probing
-since every IPv6 interface has one alongside its global address, and so
-are IPv6 addresses not derived from the MAC (EUI-64), as a device leaves
-its temporary ones behind all the time (see below).
-The host never receives the probes it sends, so a station with the MAC of
-one of the host's interfaces is not probed either, whether that interface
-is monitored or its frames only pass through a monitored one (a macvlan or
-carp interface, a bridge or bond above a monitored port). This covers the
-host's own addresses, virtual ones included (keepalived, carp), and those
-of its ipvlan containers or the ones it answers for by proxy ARP; none of
-them is ever reported as moved. On FreeBSD it also covers a carp virtual
-MAC for an address held on the interface where it is seen, as carp uses it
-on the parent without an interface of its own. The interfaces are read
-again, at most once a second, before a probe is scheduled, before each of
-its tries, so that none carries an address given up meanwhile, and before a
-timeout is reported as a move. At most 256 addresses of the monitored
-interfaces, as probe sources, and 4096 MAC addresses of the host are kept,
-those of the monitored interfaces first, and a full table is logged.
+since every IPv6 interface has one alongside its global address, and so are
+IPv6 addresses not derived from the MAC (EUI-64), as a device leaves its
+temporary ones behind all the time (see below). The host never receives the
+probes it sends, so a station with the MAC of one of the host's interfaces
+is not probed either, whether that interface is monitored or its frames
+only pass through a monitored one (a macvlan or carp interface, a bridge or
+bond above a monitored port). This covers the host's own addresses, virtual
+ones included (keepalived, carp), and those of its ipvlan containers or the
+ones it answers for by proxy ARP; none of them is ever reported as moved.
+On FreeBSD it also covers a carp virtual MAC for an address held on the
+interface where it is seen, as carp uses it on the parent without an
+interface of its own. The interfaces are read again, at most once a second,
+before a probe is scheduled, before each of its tries, so that none carries
+an address given up meanwhile, and before a timeout is reported as a move.
+At most 256 addresses of the monitored interfaces, as probe sources, and
+4096 MAC addresses of the host are kept, those of the monitored interfaces
+first, and a full table is logged.
 
 Disable probing with `-p` for purely passive monitoring, and on a host
 whose guests have MACs of their own but do not receive its probes, as they
@@ -279,26 +279,24 @@ the bridge.
 **IPv6 temporary addresses (RFC 4941):** When a device using privacy
 extensions rotates its temporary address, neighbot detects that the same
 MAC already has a non-EUI-64 address in the same /64 prefix on the same
-interface and suppresses
-the "new station" email, unless the new address is derived from another MAC
-(`ff:fe` in the middle), as that of an absent station may be. Older
-temporary addresses are not dropped at that
-point, since a spoofed address from the owner's MAC could otherwise clear
-the way for another MAC to take one over unreported. Nor is any
-non-EUI-64 address probed, whether the device rotates its address, changes
-prefix or shows up on another interface: temporary addresses expire on
-their own, each would be reported as moved, and the stale non-EUI-64 sweep
-below reaps them. A static, DHCPv6 or RFC 7217 address looks the same, so
-its loss is not reported as a move either. The suppression of the email
-also covers link-local address rotation
-(common on devices with randomized MACs), although link-local entries are
-only removed by `-e` idle expiration. At most 256 addresses per MAC
-are tracked; a flood of addresses under one MAC beyond that is ignored
-(logged once per run), which a legitimate neighbor never reaches. An address moving
-to a MAC already at the limit is still reported as changed but keeps its
-previous MAC in the database, and extra rows in an older database file are
-skipped at load. This
-handling does not depend on probing and also applies with `-p`.
+interface and suppresses the "new station" email, unless the new address is
+derived from another MAC (`ff:fe` in the middle), as that of an absent
+station may be. Older temporary addresses are not dropped at that point,
+since a spoofed address from the owner's MAC could otherwise clear the way
+for another MAC to take one over unreported. Nor is any non-EUI-64 address
+probed, whether the device rotates its address, changes prefix or shows up
+on another interface: temporary addresses expire on their own, each would
+be reported as moved, and the stale non-EUI-64 sweep below reaps them. A
+static, DHCPv6 or RFC 7217 address looks the same, so its loss is not
+reported as a move either. The suppression of the email also covers
+link-local address rotation (common on devices with randomized MACs),
+although link-local entries are only removed by `-e` idle expiration. At
+most 256 addresses per MAC are tracked; a flood of addresses under one MAC
+beyond that is ignored (logged once per run), which a legitimate neighbor
+never reaches. An address moving to a MAC already at the limit is still
+reported as changed but keeps its previous MAC in the database, and extra
+rows in an older database file are skipped at load. This handling does not
+depend on probing and also applies with `-p`.
 
 ## Obsolete Address Cleanup
 
@@ -356,18 +354,17 @@ is learned, as FreeBSD 14 and 15 make the prefix on-link from it, but it
 never withdraws the prefix or shortens its lifetime, as Linux and macOS
 ignore it (RFC 4862).
 
-Incoming Router Advertisements are validated per RFC 4861: only RAs with
-an IPv6 hop limit of 255 and a link-local source address are accepted, so
+Incoming Router Advertisements are validated per RFC 4861: only RAs with an
+IPv6 hop limit of 255 and a link-local source address are accepted, so
 off-link or spoofed advertisements are dropped. A rogue RA sent by an
 on-link attacker can still suppress bogon alerts for the prefix it
 announces. The first-learn notification surfaces that event, and
 deployments that already run RA-Guard or similar L2 filtering retain
 protection. When the host itself takes an address from the RA and a frame
 from outside the interface's subnets comes right before it, the prefix may
-already count as configured: it is then logged, but not mailed.
-Prefixes shorter than /48 are ignored (and logged), so a
-rogue RA cannot whitelist a wide slice of the address space with a single
-short prefix.
+already count as configured: it is then logged, but not mailed. Prefixes
+shorter than /48 are ignored (and logged), so a rogue RA cannot whitelist a
+wide slice of the address space with a single short prefix.
 
 ## Service Setup
 
@@ -380,16 +377,14 @@ the next restart. The same goes for an interface added later, one that was
 down at the start (on Linux), and a VLAN trunk that gets its first address
 later.
 
-neighbot exits with status 1 when the interface given
-with `-i`, or the last monitored one, disappears. The systemd unit then
-restarts it (giving up after 10 failures within 10 minutes, so a permanent
-error does not loop forever).
-When the interface stays away, the unit gives up after about 50 seconds.
-Once it is back, run `sudo systemctl reset-failed neighbot` and
-`sudo systemctl start neighbot`.
-Under OpenBSD rc.d, run `doas rcctl restart neighbot`: `rcctl start` does
-nothing while a notification child of the old daemon still runs, for up to
-two minutes.
+neighbot exits with status 1 when the interface given with `-i`, or the
+last monitored one, disappears. The systemd unit then restarts it (giving
+up after 10 failures within 10 minutes, so a permanent error does not loop
+forever). When the interface stays away, the unit gives up after about 50
+seconds. Once it is back, run `sudo systemctl reset-failed neighbot` and
+`sudo systemctl start neighbot`. Under OpenBSD rc.d, run
+`doas rcctl restart neighbot`: `rcctl start` does nothing while a
+notification child of the old daemon still runs, for up to two minutes.
 
 On the BSDs all members of a bridge are monitored, so each station is
 reported several times. Use `-i` with the interface that holds the host's
@@ -647,22 +642,22 @@ Crashes and slow inputs are written to the current directory.
    ignoring the capture sources it also lists that are not network
    interfaces (D-Bus, Bluetooth, USB, netfilter), which are never opened,
    skipping VLAN trunk parents that have subinterfaces and no address
-   besides link-local ones, and on Linux the ports of a bridge, bond or team
-   (seen through that device, a bridge or a VLAN interface on
-   one being captured in promiscuous mode to see unicast between its ports),
+   besides link-local ones, and on Linux the ports of a bridge, bond or
+   team (seen through that device, a bridge or a VLAN interface on one
+   being captured in promiscuous mode to see unicast between its ports),
    ifb devices (which get a copy of the frames of another interface; not
-   recognized before Linux 5.17), and macvlan and
-   macvtap devices (seen through their lower device, unless it is a skipped
-   trunk or in another network namespace, as for a container); ipvlan
-   devices are kept, as unicast between two of them never reaches their
-   lower device. On the BSDs, the ports of a link aggregate are skipped
-   (seen through the trunk(4), aggr(4) or lagg(4) interface; NetBSD's
-   older agr(4) does not mark its ports, so name the interface with `-i`
-   there), and on OpenBSD carp(4) interfaces (seen through their parent,
-   unless it is a skipped trunk). On FreeBSD the sysctl
-   `net.bpf.zerocopy_enable` must be 0, its default, as libpcap does not
-   return from reading such a capture when no frame is there; an interface
-   opened with it is refused. At most 64 interfaces are monitored
+   recognized before Linux 5.17), and macvlan and macvtap devices (seen
+   through their lower device, unless it is a skipped trunk or in another
+   network namespace, as for a container); ipvlan devices are kept, as
+   unicast between two of them never reaches their lower device. On the
+   BSDs, the ports of a link aggregate are skipped (seen through the
+   trunk(4), aggr(4) or lagg(4) interface; NetBSD's older agr(4) does not
+   mark its ports, so name the interface with `-i` there), and on OpenBSD
+   carp(4) interfaces (seen through their parent, unless it is a skipped
+   trunk). On FreeBSD the sysctl `net.bpf.zerocopy_enable` must be 0, its
+   default, as libpcap does not return from reading such a capture when no
+   frame is there; an interface opened with it is refused. At most 64
+   interfaces are monitored
 2. Opens one pcap handle per interface with a BPF filter matching ARP, ND
    messages (ICMPv6 types 133 to 137), and IPv6 packets that start with a
    hop-by-hop, routing or destination options header, which the parser

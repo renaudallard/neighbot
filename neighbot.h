@@ -33,7 +33,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define NEIGHBOT_VERSION "0.5.19"
+#define NEIGHBOT_VERSION "0.5.20"
 
 #define DEFAULT_DBDIR   "/var/neighbot"
 #define DEFAULT_DBFILE  DEFAULT_DBDIR "/neighbot.csv"

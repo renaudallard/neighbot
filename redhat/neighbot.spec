@@ -1,5 +1,5 @@
 Name: neighbot
-Version: 0.5.19
+Version: 0.5.20
 Release: 1%{?dist}
 Summary: Network neighbor monitoring daemon
 
@@ -75,6 +75,25 @@ if [ -x /usr/bin/systemctl ]; then
 fi
 
 %changelog
+* Thu Dec 24 2026 Renaud Allard <renaud@allard.it> 0.5.20-1
+- Monitor more than three interfaces on OpenBSD, and skip the ports
+  of team, trunk, aggr and lagg interfaces, address labels and ifb
+  devices
+- Do not report the IPv6 addresses that privacy extensions leave
+  behind as moved, nor stations that use a MAC address of this host
+- Read the host's addresses again before each try of a probe, and
+  never probe from a carp address on FreeBSD
+- Report the EUI-64 address of an absent station that another MAC
+  claims as a new station
+- Try a failed save again after ten seconds, and log its reason,
+  malformed database rows and notifications killed after two minutes
+- Refuse interfaces captured with zero-copy BPF on FreeBSD
+- Keep the owner of /var/neighbot when the RPM is upgraded, mark the
+  OpenBSD packages as amd64 and let pkg_add upgrade them
+- Let rcctl find a daemon with special characters in its flags on
+  OpenBSD; one started by the old rc script must be killed by hand
+  once
+
 * Thu Dec 03 2026 Renaud Allard <renaud@allard.it> 0.5.19-1
 - Do not report the host's own addresses as moved: virtual addresses
   of VRRP, keepalived and carp, addresses on a bridge above a
